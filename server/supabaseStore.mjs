@@ -816,6 +816,122 @@ export function createSupabaseAccountStore({
       cachedSponsorshipAt = Date.now();
       return finalSaved;
     },
+    async readAdBookings() {
+      let remoteList = [];
+      if (isSupabaseConfigured(env)) {
+        try {
+          const rows = await supabaseRestRequest(
+            `custom_rule_profiles?user_email=eq.${encodeURIComponent(
+              SPONSORSHIP_FALLBACK_EMAIL
+            )}&id=eq.__platform_ad_bookings_v1__&select=rules_data&limit=1`,
+            { env, request }
+          );
+          if (Array.isArray(rows) && Array.isArray(rows[0]?.rules_data)) {
+            remoteList = rows[0].rules_data;
+          }
+        } catch {
+          // Fall back to local store
+        }
+      }
+      let localList = [];
+      if (fallbackStore && typeof fallbackStore.readAdBookings === 'function') {
+        try {
+          localList = await fallbackStore.readAdBookings();
+        } catch {
+          // ignore
+        }
+      }
+      const merged = new Map();
+      for (const item of [...localList, ...remoteList]) {
+        if (item && item.id) merged.set(item.id, item);
+      }
+      return Array.from(merged.values()).sort((a, b) =>
+        String(b.createdAt || '').localeCompare(String(a.createdAt || ''))
+      );
+    },
+    async saveAdBooking(entry) {
+      let savedLocal = entry;
+      if (fallbackStore && typeof fallbackStore.saveAdBooking === 'function') {
+        savedLocal = await fallbackStore.saveAdBooking(entry);
+      }
+      const allBookings = await this.readAdBookings();
+      const next = [savedLocal, ...allBookings.filter((b) => b && b.id !== savedLocal.id)].slice(0, 250);
+      if (isSupabaseConfigured(env)) {
+        await supabaseRestRequest('custom_rule_profiles?on_conflict=user_email,id', {
+          method: 'POST',
+          prefer: 'resolution=merge-duplicates,return=minimal',
+          body: {
+            id: '__platform_ad_bookings_v1__',
+            user_email: SPONSORSHIP_FALLBACK_EMAIL,
+            name: '__platform_ad_bookings_v1__',
+            description: 'Platform ad bookings, analytics, and support chat',
+            rules_data: next,
+            created_at: new Date().toISOString(),
+          },
+          env,
+          request,
+        });
+      }
+      return savedLocal;
+    },
+    async readAdSettings() {
+      if (isSupabaseConfigured(env)) {
+        try {
+          const rows = await supabaseRestRequest(
+            `custom_rule_profiles?user_email=eq.${encodeURIComponent(
+              SPONSORSHIP_FALLBACK_EMAIL
+            )}&id=eq.__platform_ad_settings_v1__&select=rules_data&limit=1`,
+            { env, request }
+          );
+          if (Array.isArray(rows) && rows[0]?.rules_data && typeof rows[0].rules_data === 'object') {
+            return {
+              adsEnabled: rows[0].rules_data.adsEnabled !== false,
+              updatedAt: rows[0].rules_data.updatedAt,
+            };
+          }
+        } catch {
+          // Fall back to local store
+        }
+      }
+      if (fallbackStore && typeof fallbackStore.readAdSettings === 'function') {
+        try {
+          return await fallbackStore.readAdSettings();
+        } catch {
+          // ignore
+        }
+      }
+      return { adsEnabled: true };
+    },
+    async saveAdSettings(settings) {
+      const normalized = {
+        adsEnabled: settings?.adsEnabled !== false,
+        updatedAt: settings?.updatedAt || new Date().toISOString(),
+      };
+      if (fallbackStore && typeof fallbackStore.saveAdSettings === 'function') {
+        try {
+          await fallbackStore.saveAdSettings(normalized);
+        } catch {
+          // ignore
+        }
+      }
+      if (isSupabaseConfigured(env)) {
+        await supabaseRestRequest('custom_rule_profiles?on_conflict=user_email,id', {
+          method: 'POST',
+          prefer: 'resolution=merge-duplicates,return=minimal',
+          body: {
+            id: '__platform_ad_settings_v1__',
+            user_email: SPONSORSHIP_FALLBACK_EMAIL,
+            name: '__platform_ad_settings_v1__',
+            description: 'Platform global advertisement toggle',
+            rules_data: normalized,
+            created_at: normalized.updatedAt,
+          },
+          env,
+          request,
+        });
+      }
+      return normalized;
+    },
     async readFeedback() {
       const results = [];
       if (isSupabaseConfigured(env)) {

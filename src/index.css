@@ -1098,3 +1098,154 @@ html[data-a11y-big-cursor] [role="button"] {
 
 
 
+
+/* Subtle 2x reflecting gradient border for ad placements (runs twice, then fades) */
+@keyframes ad-border-glint {
+  0% {
+    background-position: 0% 50%;
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.95;
+  }
+  50% {
+    background-position: 100% 50%;
+    opacity: 0.9;
+  }
+  85% {
+    background-position: 200% 50%;
+    opacity: 0.35;
+  }
+  100% {
+    background-position: 200% 50%;
+    opacity: 0;
+  }
+}
+
+.ad-glint-wrap {
+  position: relative;
+}
+
+.ad-glint-wrap::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: 17px;
+  padding: 1.5px;
+  background: linear-gradient(
+    115deg,
+    rgba(16, 185, 129, 0.1) 0%,
+    rgba(16, 185, 129, 0.75) 35%,
+    rgba(56, 189, 248, 0.85) 50%,
+    rgba(16, 185, 129, 0.7) 65%,
+    rgba(16, 185, 129, 0.1) 100%
+  );
+  background-size: 220% 220%;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  opacity: 0;
+  animation: ad-border-glint 1.8s ease-in-out 2 forwards;
+}
+
+.ad-glint-wrap.rounded-xl::after {
+  border-radius: 13px;
+}
+
+/* Light-mode overrides for Trader's Insight embedded in light dashboard */
+.ti-light {
+  background: #f8f9fd !important;
+  color: #0f172a !important;
+}
+.ti-light .lp-card,
+.ti-light .lp-card-inner {
+  background: #ffffff !important;
+  border-color: #e2e8f0 !important;
+  color: #0f172a !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06) !important;
+}
+.ti-light .lp-card:hover .lp-card-inner,
+.ti-light .lp-card:hover {
+  border-color: #10b981 !important;
+}
+.ti-light h1,
+.ti-light h2,
+.ti-light h3,
+.ti-light h4,
+.ti-light .text-white {
+  color: #0f172a !important;
+}
+.ti-light .text-slate-300,
+.ti-light .text-slate-400 {
+  color: #475569 !important;
+}
+.ti-light .border-white\/10,
+.ti-light .border-white\/\[0\.06\],
+.ti-light .border-white\/\[0\.07\] {
+  border-color: #e2e8f0 !important;
+}
+
+/* Modern Light-Mode Admin Console overrides for child admin tabs */
+.admin-light {
+  background: #f4f7fb;
+  color: #000000;
+}
+.admin-light [class*="bg-black"],
+.admin-light [class*="bg-slate-9"],
+.admin-light [class*="bg-slate-8"],
+.admin-light [class*="bg-[#0"],
+.admin-light [class*="bg-[#1"],
+.admin-light [class*="bg-white/"] {
+  background-color: #ffffff !important;
+}
+.admin-light [class*="border-white/"] {
+  border-color: #cbd5e1 !important;
+}
+.admin-light .text-white,
+.admin-light .text-slate-100,
+.admin-light .text-slate-200,
+.admin-light .text-slate-300,
+.admin-light .text-slate-400,
+.admin-light .text-slate-500,
+.admin-light .text-slate-600,
+.admin-light .text-slate-700,
+.admin-light .text-gray-300,
+.admin-light .text-gray-400,
+.admin-light .text-gray-500 {
+  color: #000000 !important;
+}
+.admin-light .bg-emerald-600,
+.admin-light .bg-emerald-600 *,
+.admin-light .bg-emerald-500,
+.admin-light .bg-emerald-500 *,
+.admin-light .bg-slate-900.text-white {
+  color: #ffffff !important;
+}
+.admin-light .text-emerald-200,
+.admin-light .text-emerald-300 {
+  color: #047857 !important;
+}
+.admin-light .text-cyan-200,
+.admin-light .text-cyan-300 {
+  color: #0e7490 !important;
+}
+.admin-light .text-amber-200,
+.admin-light .text-amber-300 {
+  color: #b45309 !important;
+}
+.admin-light .text-rose-200,
+.admin-light .text-rose-300 {
+  color: #be123c !important;
+}
+.admin-light input,
+.admin-light textarea,
+.admin-light select {
+  background-color: #ffffff !important;
+  color: #000000 !important;
+  border-color: #cbd5e1 !important;
+}
+.admin-light input::placeholder,
+.admin-light textarea::placeholder {
+  color: #334155 !important;
+}

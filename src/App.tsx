@@ -161,6 +161,13 @@ const TradingMindset = React.lazy(() =>
 const PartnerPage = React.lazy(() =>
   import('./components/PartnerPage').then((m) => ({ default: m.PartnerPage }))
 );
+const AdvertisePage = React.lazy(() =>
+  import('./components/AdvertisePage').then((m) => ({ default: m.AdvertisePage }))
+);
+const AdvertiserPortalPage = React.lazy(() =>
+  import('./components/AdvertiserPortalPage').then((m) => ({ default: m.AdvertiserPortalPage }))
+);
+import { SubtleAdSpot } from './components/SubtleAdSpot';
 const SitemapPage = React.lazy(() =>
   import('./components/SitemapPage').then((m) => ({ default: m.SitemapPage }))
 );
@@ -292,6 +299,14 @@ export function App() {
     }
   };
   const [partnerPage,setPartnerPage]=useState(()=>normalizePath()==='/partners'||normalizePath()==='/partner');
+  const [advertiseRoute, setAdvertiseRoute] = useState<{
+    active: boolean;
+    spotId: import('./services/adPlacements').AdSpotId;
+  }>(() => ({
+    active: normalizePath() === '/advertise',
+    spotId: 'chart_loader',
+  }));
+  const [advertiserPortal, setAdvertiserPortal] = useState(() => normalizePath() === '/advertiser');
   const [contactRoute,setContactRoute]=useState<{active:boolean;category:ContactInquiryCategory}>(readContactRoute);
   const [sitemapPage,setSitemapPage]=useState(()=>normalizePath()==='/sitemap');
   const [adminPage,setAdminPage]=useState(()=>normalizePath()==='/admin');
@@ -518,6 +533,8 @@ export function App() {
     const handlePopState = () => {
       const p = normalizePath();
       setPartnerPage(p === '/partners' || p === '/partner');
+      setAdvertiseRoute((prev) => ({ ...prev, active: p === '/advertise' }));
+      setAdvertiserPortal(p === '/advertiser');
       setContactRoute(readContactRoute());
       setSitemapPage(p === '/sitemap');
       setLegalPage(readLegalPage());
@@ -1377,7 +1394,7 @@ export function App() {
     if (isMobile) setShowRightWidget(false);
   }, [isMobile]);
   const [showMobileTools, setShowMobileTools] = useState<boolean>(false);
-  const [showRightWidget, setShowRightWidget] = useState<boolean>(() => !detectMobile());
+  const [showRightWidget, setShowRightWidget] = useState<boolean>(false);
   const [activeOrderSide, setActiveOrderSide] = useState<'LONG' | 'SHORT'>('LONG');
   const [requestedOrderSide, setRequestedOrderSide] = useState<{
     side: 'LONG' | 'SHORT';
@@ -2858,7 +2875,37 @@ export function App() {
     setComingSoon(false);
     setAdminPage(false);
     setInsightRoute({ active: false, slug: null });
+    setAdvertiseRoute((prev) => ({ ...prev, active: false }));
     setPartnerPage(true);
+  }, []);
+
+  const openAdStudio = useCallback(
+    (spotId: import('./services/adPlacements').AdSpotId = 'chart_loader') => {
+      window.history.pushState({}, '', '/advertise');
+      setLegalPage(null);
+      setSitemapPage(false);
+      setContactRoute({ active: false, category: 'general_inquiry' });
+      setComingSoon(false);
+      setAdminPage(false);
+      setInsightRoute({ active: false, slug: null });
+      setPartnerPage(false);
+      setAdvertiserPortal(false);
+      setAdvertiseRoute({ active: true, spotId });
+    },
+    []
+  );
+
+  const openAdvertiserPortal = useCallback(() => {
+    window.history.pushState({}, '', '/advertiser');
+    setLegalPage(null);
+    setSitemapPage(false);
+    setContactRoute({ active: false, category: 'general_inquiry' });
+    setComingSoon(false);
+    setAdminPage(false);
+    setInsightRoute({ active: false, slug: null });
+    setPartnerPage(false);
+    setAdvertiseRoute((prev) => ({ ...prev, active: false }));
+    setAdvertiserPortal(true);
   }, []);
 
   const openLegal=(page:LegalDocumentKey)=>{window.history.pushState({},'',`/${page}`);setSitemapPage(false);setContactRoute({active:false,category:'general_inquiry'});setLegalPage(page);};
@@ -3606,6 +3653,41 @@ export function App() {
     </Suspense>
   );
 
+  if(advertiserPortal)return (
+    <Suspense fallback={<div className="min-h-[100dvh] bg-[#06080d]"/>}>
+      <AdvertiserPortalPage
+        onBack={() => {
+          const target = currentUser ? '/dashboard' : '/';
+          window.history.pushState({}, '', target);
+          setAdvertiserPortal(false);
+          setActiveView(currentUser ? 'dashboard' : 'landing');
+        }}
+        onOpenAdvertise={() => openAdStudio('chart_loader')}
+        onOpenLegal={openLegal}
+        onOpenSitemap={openSitemap}
+        siteHeaderProps={siteHeaderProps}
+      />
+    </Suspense>
+  );
+
+  if(advertiseRoute.active)return (
+    <Suspense fallback={<div className="min-h-[100dvh] bg-[#06080d]"/>}>
+      <AdvertisePage
+        initialSpotId={advertiseRoute.spotId}
+        onBack={() => {
+          const target = currentUser ? '/dashboard' : '/';
+          window.history.pushState({}, '', target);
+          setAdvertiseRoute((prev) => ({ ...prev, active: false }));
+          setActiveView(currentUser ? 'dashboard' : 'landing');
+        }}
+        onOpenAdvertiserPortal={openAdvertiserPortal}
+        onOpenLegal={openLegal}
+        onOpenSitemap={openSitemap}
+        siteHeaderProps={siteHeaderProps}
+      />
+    </Suspense>
+  );
+
   if(insightRoute.active)return (
     <Suspense fallback={<div className="min-h-[100dvh] bg-[#06080d]"/>}>
       <TradersInsightPage
@@ -3614,6 +3696,7 @@ export function App() {
         onBackToHome={closeTradersInsight}
         onOpenLegal={openLegal}
         onOpenSitemap={openSitemap}
+        onAdvertise={openAdStudio}
         siteHeaderProps={siteHeaderProps}
         onLaunchSimulator={(action)=>{
           window.history.pushState({},'','/');
@@ -3640,7 +3723,7 @@ export function App() {
       />
     </Suspense>
   );
-  if(partnerPage)return <Suspense fallback={<div className="min-h-[100dvh] bg-[#06080d]"/>}><PartnerPage onBack={()=>{const target=currentUser?'/dashboard':'/';window.history.pushState({},'',target);setPartnerPage(false);setActiveView(currentUser?'dashboard':'landing');}} onOpenLegal={openLegal} onOpenSitemap={openSitemap} onOpenContactUs={()=>{setPartnerPage(false);openContactPage('partnership');}} siteHeaderProps={siteHeaderProps}/></Suspense>;
+  if(partnerPage)return <Suspense fallback={<div className="min-h-[100dvh] bg-[#06080d]"/>}><PartnerPage onBack={()=>{const target=currentUser?'/dashboard':'/';window.history.pushState({},'',target);setPartnerPage(false);setActiveView(currentUser?'dashboard':'landing');}} onOpenLegal={openLegal} onOpenSitemap={openSitemap} onOpenAdStudio={()=>openAdStudio('chart_loader')} onOpenContactUs={()=>{setPartnerPage(false);openContactPage('partnership');}} siteHeaderProps={siteHeaderProps}/></Suspense>;
   if(adminPage)return <Suspense fallback={<div className="min-h-[100dvh] bg-[#06080d]"/>}><AdminDashboard onBack={()=>{window.history.pushState({},'','/');setAdminPage(false);setActiveView('landing');}} onLoginAsUser={handleAdminLoginAsUser}/></Suspense>;
   if(comingSoon)return <Suspense fallback={<div className="min-h-[100dvh] bg-[#06080d]"/>}><ComingSoonPage onBack={closeComingSoon} onOpenLegal={openLegal} onOpenSitemap={openSitemap}/></Suspense>;
 
@@ -3656,6 +3739,7 @@ export function App() {
           onOpenSitemap={openSitemap}
           onOpenContact={() => openContactPage('general_inquiry')}
           onOpenPartners={openPartnerPage}
+          onAdvertise={openAdStudio}
           onLaunchTerminal={(action) => {
             if (action === 'prop_firm') {
               setCreateSessionModalMode('PROP_FIRM');
@@ -3976,6 +4060,7 @@ export function App() {
           onOpenTradersInsight={() => openTradersInsight()}
           onOpenContact={() => openContactPage('general_inquiry')}
           onOpenPartners={openPartnerPage}
+          onAdvertise={openAdStudio}
         />
 
         {isCreateSessionModalOpen && (
@@ -4257,6 +4342,13 @@ export function App() {
 
         {/* Interactive Candlestick Chart Area */}
         <div className="flex-1 flex min-w-0 min-h-0 relative">
+          <div className="pointer-events-auto absolute bottom-[86px] left-2 sm:left-3 z-20 hidden sm:block">
+            <SubtleAdSpot
+              spotId="in_chart"
+              theme={theme}
+              onAdvertise={openAdStudio}
+            />
+          </div>
           <div className="flex-1 min-w-0 min-h-0 flex" data-tour="chart-area">
             <TradingChart
               accountCurrency={activeSession.accountCurrency}
@@ -4451,7 +4543,7 @@ export function App() {
               isChartFullscreen={isChartWideMode}
               onToggleChartFullscreen={() => setIsChartWideMode((v) => !v)}
               theme={theme}
-              replayAnimationMs={isPlaying&&!isPresentTime&&activeSession.smoothCandles?Math.min(120,Math.round(playbackSpeedMs*0.45)):0}
+              replayAnimationMs={isPlaying&&!isPresentTime&&activeSession.smoothCandles!==false?Math.min(950,Math.max(120,Math.round(playbackSpeedMs*0.94))):0}
               displayTimezone={activeSession.displayTimezone||'Africa/Johannesburg'}
               indicators={chartIndicators}
               onToggleIndicator={handleToggleIndicator}
@@ -4608,7 +4700,7 @@ export function App() {
                   isChartFullscreen={false}
                   onToggleChartFullscreen={() => {}}
                   theme={theme}
-                  replayAnimationMs={isPlaying&&!isPresentTime&&activeSession.smoothCandles?Math.min(120,Math.round(playbackSpeedMs*0.45)):0}
+                  replayAnimationMs={isPlaying&&!isPresentTime&&activeSession.smoothCandles!==false?Math.min(950,Math.max(120,Math.round(playbackSpeedMs*0.94))):0}
               displayTimezone={activeSession.displayTimezone||'Africa/Johannesburg'}
               indicators={chartIndicators}
               onToggleIndicator={handleToggleIndicator}

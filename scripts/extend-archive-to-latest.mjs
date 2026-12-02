@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Rebuild November 2026 (2026-11-01 00:00 UTC through 2026-11-19 23:59 UTC)
+ * Rebuild November 2026 (2026-11-01 00:00 UTC through 2026-11-30 23:59 UTC)
  * for all 25 instruments using institutional 24-hour bid feeds:
  *   - 23 FX / Metals / Indices / Energy symbols: Dukascopy Bank SA (freeserv.dukascopy.com)
  *     (the exact same upstream bid feed as HistData and EV Trading Labs)
@@ -18,7 +18,7 @@ const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ARCHIVE_DIR = path.resolve(SCRIPT_DIR, '../market-data/archive');
 
 const NOV_START_SEC = Date.UTC(2026, 10, 1, 0, 0, 0) / 1000; // 2026-11-01T00:00:00Z
-const END_SEC = Date.UTC(2026, 10, 19, 23, 59, 0) / 1000;    // 2026-11-19T23:59:00Z
+const END_SEC = Date.UTC(2026, 10, 30, 23, 59, 0) / 1000;    // 2026-11-30T23:59:00Z
 const END_MS = END_SEC * 1000;
 
 const DUKA_MAP = {

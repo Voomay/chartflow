@@ -150,6 +150,7 @@ interface AnalyticsDashboardPageProps {
   onOpenTradersInsight?: () => void;
   onOpenContact?: () => void;
   onOpenPartners?: () => void;
+  onAdvertise?: (spotId: import('../services/adPlacements').AdSpotId) => void;
 }
 
 export const AnalyticsDashboardPage: React.FC<AnalyticsDashboardPageProps> = ({
@@ -179,6 +180,7 @@ export const AnalyticsDashboardPage: React.FC<AnalyticsDashboardPageProps> = ({
   onOpenTradersInsight,
   onOpenContact,
   onOpenPartners,
+  onAdvertise,
 }) => {
   const announcementUser=currentUser?.email||'guest';
   const sessions = useMemo(
@@ -928,6 +930,7 @@ export const AnalyticsDashboardPage: React.FC<AnalyticsDashboardPageProps> = ({
                 onCreate={onOpenCreateSessionModal}
                 onNotes={() => setSidebarSection('notes')}
                 onGuide={() => setSidebarSection('guide')}
+                onAdvertise={onAdvertise}
                 onChangeCurrency={
                   onUpdateSessionSettings && activeSession
                     ? (nextCurrency) =>
@@ -3209,7 +3212,9 @@ export const AnalyticsDashboardPage: React.FC<AnalyticsDashboardPageProps> = ({
         {sidebarSection === 'traders_insight' && (
           <TradersInsightPage
             embedded
+            isLight={isLight}
             activeSlug={insightArticleSlug}
+            onAdvertise={onAdvertise}
             onSelectArticle={(slug) => setInsightArticleSlug(slug)}
             onBackToHome={() => {
               setInsightArticleSlug(null);
@@ -3239,6 +3244,7 @@ export const AnalyticsDashboardPage: React.FC<AnalyticsDashboardPageProps> = ({
             embedded
             isLight={isLight}
             onBack={() => setSidebarSection('dashboard')}
+            onOpenAdStudio={() => onAdvertise?.('chart_loader')}
             onOpenContactUs={() => {
               setContactInitialCategory('partnership');
               setSidebarSection('contact');

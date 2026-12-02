@@ -160,8 +160,8 @@ export const ContactPage: React.FC<ContactPageProps> = ({
   };
 
   const cardSurfaceClass = embedded && isLight
-    ? 'rounded-3xl border border-slate-200 bg-white p-6 sm:p-9 shadow-sm text-slate-900'
-    : 'rounded-3xl border border-white/[0.08] bg-gradient-to-b from-[#0d1626] to-[#09101b] p-6 sm:p-9 shadow-2xl text-slate-200';
+    ? 'rounded-3xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm text-slate-900'
+    : 'rounded-3xl border border-white/[0.08] bg-gradient-to-b from-[#0d1626] to-[#09101b] p-4 sm:p-6 shadow-2xl text-slate-200';
   const inputSurfaceClass = embedded && isLight
     ? 'w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-900 placeholder-slate-400 outline-none transition focus:border-emerald-500'
     : 'w-full rounded-xl border border-white/10 bg-black/30 px-4 py-3 text-sm text-white placeholder-slate-500 outline-none transition focus:border-emerald-400/50';
@@ -169,7 +169,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({
   const headingTextClass = embedded && isLight ? 'text-slate-900' : 'text-white';
 
   const contactCardContent = (
-    <div className={embedded ? 'px-3.5 sm:px-8 pt-5 pb-12 sm:py-8 max-w-4xl w-full min-w-0 mx-auto space-y-6' : 'mx-auto max-w-3xl px-5 py-8 sm:py-12'}>
+    <div className={embedded ? 'px-2 sm:px-3 pt-3 pb-8 sm:py-4 max-w-5xl w-full min-w-0 mx-auto space-y-5' : 'mx-auto max-w-4xl px-3 sm:px-5 py-6 sm:py-10'}>
       {/* Main Card */}
       <div className={cardSurfaceClass}>
         <div className="flex flex-wrap items-center justify-between gap-3">

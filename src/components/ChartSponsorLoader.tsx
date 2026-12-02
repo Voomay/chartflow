@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { InstrumentSymbol, ThemeMode, Timeframe } from '../types/trading';
+import { ChartReplayLogo } from './ChartReplayLogo';
 import {
   getCachedSponsorshipConfig,
   loadSponsorshipConfig,
@@ -16,6 +17,7 @@ interface ChartSponsorLoaderProps {
   theme: ThemeMode;
   onComplete: () => void;
   configOverride?: Partial<SponsorshipConfig>;
+  onAdvertise?: () => void;
 }
 
 const LOADER_DURATION_MS = 1850;
@@ -29,6 +31,8 @@ export function ChartSponsorCardPreview({
   theme,
   exiting = false,
   animateProgress = true,
+  onAdvertise,
+  usePlatformLogoFallback = false,
 }: {
   config: SponsorshipConfig;
   symbol: InstrumentSymbol;
@@ -37,6 +41,8 @@ export function ChartSponsorCardPreview({
   theme: ThemeMode;
   exiting?: boolean;
   animateProgress?: boolean;
+  onAdvertise?: () => void;
+  usePlatformLogoFallback?: boolean;
 }) {
   const isLight = theme === 'light';
   const logoSrc = isLight
@@ -78,12 +84,19 @@ export function ChartSponsorCardPreview({
             : 'border-white/[0.07] bg-white/[0.03]'
         }`}
       >
-        <img
-          src={logoSrc}
-          alt={`${config.sponsorName} Logo`}
-          className="h-14 sm:h-16 max-w-[220px] w-auto object-contain"
-          draggable={false}
-        />
+        {usePlatformLogoFallback ? (
+          <ChartReplayLogo
+            size={42}
+            textClassName={isLight ? '!text-slate-900' : '!text-white'}
+          />
+        ) : (
+          <img
+            src={logoSrc}
+            alt={`${config.sponsorName} Logo`}
+            className="h-14 sm:h-16 max-w-[220px] w-auto object-contain"
+            draggable={false}
+          />
+        )}
       </div>
 
       {/* Sponsorship Message */}
@@ -134,6 +147,24 @@ export function ChartSponsorCardPreview({
           <span>{config.footerLeftText}</span>
           <span>{config.footerRightText}</span>
         </div>
+        {onAdvertise && (
+          <div className="mt-3 pt-2.5 border-t border-white/[0.07] flex justify-center">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onAdvertise();
+              }}
+              className={`text-[10px] font-semibold tracking-wide transition ${
+                isLight
+                  ? 'text-slate-500 hover:text-slate-900'
+                  : 'text-slate-400 hover:text-emerald-300'
+              }`}
+            >
+              Advertise here · Preview &amp; book this spot →
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -147,6 +178,7 @@ export function ChartSponsorLoader({
   theme,
   onComplete,
   configOverride,
+  onAdvertise,
 }: ChartSponsorLoaderProps) {
   const [exiting, setExiting] = useState(false);
   const [storedConfig, setStoredConfig] = useState<SponsorshipConfig>(() =>
@@ -244,6 +276,7 @@ export function ChartSponsorLoader({
         theme={theme}
         exiting={exiting}
         animateProgress={true}
+        onAdvertise={onAdvertise}
       />
     </div>
   );

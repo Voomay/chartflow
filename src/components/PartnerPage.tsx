@@ -1,5 +1,5 @@
 import {useEffect} from 'react';
-import {ArrowUpRight,Check,Handshake,HeartHandshake,Layers3,Mail,MessageSquarePlus,ShieldCheck,TrendingUp} from 'lucide-react';
+import {ArrowUpRight,Check,Handshake,HeartHandshake,Layers3,Mail,Megaphone,MessageSquarePlus,ShieldCheck,TrendingUp} from 'lucide-react';
 import {SiteHeader,SiteHeaderProps} from './SiteHeader';
 import {LegalLinks,LegalDocumentKey} from './LegalLinks';
 import {applyPageSeo} from '../services/seo';
@@ -10,6 +10,7 @@ export function PartnerPage({
  onOpenLegal,
  onOpenSitemap,
  onOpenContactUs,
+ onOpenAdStudio,
  siteHeaderProps,
  embedded = false,
  isLight = false,
@@ -18,6 +19,7 @@ export function PartnerPage({
  onOpenLegal?:(page:LegalDocumentKey)=>void;
  onOpenSitemap?:()=>void;
  onOpenContactUs?:()=>void;
+ onOpenAdStudio?:()=>void;
  siteHeaderProps?:Omit<SiteHeaderProps,'activePage'>;
  embedded?:boolean;
  isLight?:boolean;
@@ -34,8 +36,8 @@ export function PartnerPage({
 
  const bodyContent = (
   <div className={embedded && isLight ? 'text-slate-900' : 'text-slate-200 bg-[radial-gradient(ellipse_at_20%_0%,rgba(16,185,129,0.16),transparent_55%),radial-gradient(ellipse_at_90%_20%,rgba(14,165,233,0.13),transparent_45%)]'}>
-   <div className={embedded ? 'max-w-6xl mx-auto px-3.5 sm:px-8 py-6 sm:py-8' : 'max-w-6xl mx-auto px-5 sm:px-8'}>
-    <section className={`grid lg:grid-cols-[1.25fr_1fr] items-center gap-10 ${embedded ? 'pt-2 pb-12 sm:pb-16' : 'pt-12 pb-16 sm:pt-20 sm:pb-24'}`}>
+   <div className={embedded ? 'w-full px-2 sm:px-3 py-3 sm:py-4' : 'max-w-7xl mx-auto px-3 sm:px-5'}>
+    <section className={`grid lg:grid-cols-[1.25fr_1fr] items-center gap-8 ${embedded ? 'pt-1 pb-10 sm:pb-12' : 'pt-10 pb-14 sm:pt-16 sm:pb-20'}`}>
      <div>
       <p className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-[10px] uppercase tracking-[0.18em] ${embedded && isLight ? 'border-emerald-300 bg-emerald-50 text-emerald-700 font-bold' : 'border-emerald-300/20 bg-emerald-400/5 text-emerald-200'}`}>
        <Handshake size={14}/>Partner with Chart Replay
@@ -53,11 +55,26 @@ export function PartnerPage({
        We’re looking for brokers, prop firms, technology providers and businesses that share that goal. Support the platform, contribute useful expertise, or build something valuable with our community.
       </p>
       <div className="mt-7 flex flex-wrap items-center gap-3">
+       {onOpenAdStudio && (
+        <button
+         type="button"
+         onClick={onOpenAdStudio}
+         className="inline-flex items-center gap-2.5 rounded-xl bg-gradient-to-r from-emerald-400 to-cyan-400 px-6 py-4 text-sm font-bold text-slate-950 shadow-lg hover:brightness-110 transition"
+        >
+         <Megaphone size={17}/>
+         <span>Book an Ad Spot &amp; Preview Live</span>
+         <span className="rounded-full bg-slate-950/15 border border-slate-950/20 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-950">
+          Coming Soon
+         </span>
+        </button>
+       )}
        {onOpenContactUs && (
         <button
          type="button"
          onClick={onOpenContactUs}
-         className="inline-flex items-center gap-3 rounded-xl bg-gradient-to-r from-emerald-400 to-cyan-400 px-6 py-4 text-sm font-bold text-slate-950 shadow-lg hover:brightness-110 transition"
+         className={onOpenAdStudio
+          ? `inline-flex items-center gap-3 rounded-xl border px-5 py-4 text-sm font-semibold transition ${embedded && isLight ? 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50' : 'border-white/15 bg-white/[0.04] text-white hover:bg-white/[0.08]'}`
+          : "inline-flex items-center gap-3 rounded-xl bg-gradient-to-r from-emerald-400 to-cyan-400 px-6 py-4 text-sm font-bold text-slate-950 shadow-lg hover:brightness-110 transition"}
         >
          Send Partnership Inquiry<ArrowUpRight size={17}/>
         </button>

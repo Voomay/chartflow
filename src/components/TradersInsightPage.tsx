@@ -29,6 +29,8 @@ import {
   buildArticleJsonLd,
   buildBlogHubJsonLd,
 } from '../services/seo';
+import { AdSpotId } from '../services/adPlacements';
+import { SubtleAdSpot } from './SubtleAdSpot';
 
 interface TradersInsightPageProps {
   activeSlug: string | null;
@@ -39,10 +41,12 @@ interface TradersInsightPageProps {
   ) => void;
   onOpenLegal?: (page: LegalDocumentKey) => void;
   onOpenSitemap?: () => void;
+  onAdvertise?: (spotId: AdSpotId) => void;
   /** Navigation handlers for the shared public-site header. */
   siteHeaderProps?: Omit<SiteHeaderProps, 'activePage'>;
   /** Render inside the logged-in client dashboard instead of a full standalone page. */
   embedded?: boolean;
+  isLight?: boolean;
 }
 
 export const TradersInsightPage: React.FC<TradersInsightPageProps> = ({
@@ -52,8 +56,10 @@ export const TradersInsightPage: React.FC<TradersInsightPageProps> = ({
   onLaunchSimulator,
   onOpenLegal,
   onOpenSitemap,
+  onAdvertise,
   siteHeaderProps,
   embedded = false,
+  isLight = false,
 }) => {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [selectedCategory, setSelectedCategory] = useState<string>('All Topics');
@@ -166,7 +172,11 @@ export const TradersInsightPage: React.FC<TradersInsightPageProps> = ({
         ref={scrollContainerRef}
         className={
           embedded
-            ? 'w-full max-w-full bg-[#060911] text-[#d1d4dc] font-sans selection:bg-emerald-500/30 selection:text-emerald-100 rounded-none'
+            ? `w-full max-w-full font-sans selection:bg-emerald-500/30 rounded-none ${
+                isLight
+                  ? 'ti-light bg-[#f8f9fd] text-slate-900'
+                  : 'bg-[#060911] text-[#d1d4dc] selection:text-emerald-100'
+              }`
             : 'h-[100dvh] w-full max-w-full overflow-y-auto overflow-x-hidden bg-[#060911] text-[#d1d4dc] font-sans custom-scrollbar selection:bg-emerald-500/30 selection:text-emerald-100'
         }
       >
@@ -709,19 +719,32 @@ export const TradersInsightPage: React.FC<TradersInsightPageProps> = ({
   // ============================================================================
   const featuredArticle = TRADERS_INSIGHT_ARTICLES[0];
 
+  const lightMode = Boolean(isLight && embedded);
+
   return (
     <div
       ref={scrollContainerRef}
       className={
         embedded
-          ? 'w-full max-w-full bg-[#060911] text-[#d1d4dc] font-sans selection:bg-emerald-500/30 selection:text-emerald-100'
+          ? `w-full max-w-full font-sans selection:bg-emerald-500/30 ${
+              lightMode
+                ? 'ti-light bg-[#f8f9fd] text-slate-900'
+                : 'bg-[#060911] text-[#d1d4dc] selection:text-emerald-100'
+            }`
           : 'h-[100dvh] w-full max-w-full overflow-y-auto overflow-x-hidden bg-[#060911] text-[#d1d4dc] font-sans custom-scrollbar selection:bg-emerald-500/30 selection:text-emerald-100'
       }
     >
       {/* Shared site header (only on standalone public page) */}
       {!embedded && siteHeaderProps && <SiteHeader activePage="insight" {...siteHeaderProps} />}
 
-      <div className={embedded ? 'max-w-7xl mx-auto px-3.5 sm:px-8 pt-6 pb-14 space-y-8' : 'max-w-7xl mx-auto px-4 sm:px-6 pt-8 sm:pt-12 pb-20 space-y-10'}>
+      <div className={embedded ? 'max-w-7xl mx-auto px-3.5 sm:px-8 pt-5 pb-14 space-y-7' : 'max-w-7xl mx-auto px-4 sm:px-6 pt-8 sm:pt-12 pb-20 space-y-10'}>
+        {/* Top Subtle Ad Placement */}
+        <SubtleAdSpot
+          spotId="insight_banner"
+          theme={lightMode ? 'light' : 'dark'}
+          onAdvertise={onAdvertise}
+        />
+
         {/* Hero Banner */}
         <section className="text-center max-w-3xl mx-auto space-y-4">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-400/25 text-emerald-300 text-xs font-mono font-bold">

@@ -31,6 +31,8 @@ import { HomepageDemoVideo } from './HomepageDemoVideo';
 import { monotonePath } from './analytics/charts';
 import { TRADERS_INSIGHT_PREVIEWS as TRADERS_INSIGHT_ARTICLES } from '../services/tradersInsightPreviews';
 import { applyPageSeo, buildHomeJsonLd, DEFAULT_DESCRIPTION, DEFAULT_KEYWORDS, DEFAULT_TITLE } from '../services/seo';
+import { AdSpotId } from '../services/adPlacements';
+import { SubtleAdSpot } from './SubtleAdSpot';
 
 export type LandingLaunchAction =
   | 'default'
@@ -47,6 +49,7 @@ interface LandingPageProps {
   onOpenSitemap?:()=>void;
   onOpenContact?:()=>void;
   onOpenPartners?:()=>void;
+  onAdvertise?:(spotId:AdSpotId)=>void;
   onLaunchTerminal: (initialAction?: LandingLaunchAction) => void;
   onOpenLogin: (mode?: 'login' | 'signup') => void;
   currentUser: { name: string; email: string } | null;
@@ -637,7 +640,7 @@ const CompareMark: React.FC<{ v: CompareCell; strong?: boolean }> = ({ v, strong
   return <span className={`font-bold ${strong ? 'text-sm sm:text-base font-black text-emerald-300' : 'text-xs sm:text-sm text-[#cbd5e1]'}`}>{v}</span>;
 };
 
-export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin,onOpenLegal,onOpenSitemap,onOpenContact,onOpenPartners,onOpenComingSoon,onOpenTradersInsight }) => {
+export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin,onOpenLegal,onOpenSitemap,onOpenContact,onOpenPartners,onAdvertise,onOpenComingSoon,onOpenTradersInsight }) => {
   const handleContactClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
     if (onOpenContact) {
@@ -1123,6 +1126,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin,onOpenLega
           </div>
         </section>
       </main>
+
+      <div className="relative z-10 max-w-[1400px] mx-auto px-4 sm:px-6 pb-6">
+        <SubtleAdSpot
+          spotId="landing_ribbon"
+          theme="dark"
+          onAdvertise={onAdvertise}
+        />
+      </div>
 
       <FaqAssistant/>
       {/* Footer */}

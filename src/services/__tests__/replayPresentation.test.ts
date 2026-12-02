@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {interpolateRevealedCandle,revealedHistorySamplesMatch} from '../replayPresentation';
+import {animateNewCandlePath,interpolateRevealedCandle,revealedHistorySamplesMatch} from '../replayPresentation';
 import {shiftTimeframeClock} from '../goldDataService';
 import type {Candle} from '../../types/trading';
 describe('replay presentation',()=>{
@@ -10,6 +10,7 @@ describe('replay presentation',()=>{
  it('does not blend different historical buckets',()=>{expect(interpolateRevealedCandle(from,{...to,time:2000},.2)).toEqual({...to,time:2000});});
  it('clamps progress',()=>{expect(interpolateRevealedCandle(from,to,-1).close).toBe(from.close);expect(interpolateRevealedCandle(from,to,2)).toEqual(to);});
  it('advances a selected one-minute replay step independently of a 15-minute view',()=>{const clock=Date.UTC(2026,9,19,8)/1000;expect(shiftTimeframeClock(clock,'1m',1)).toBe(clock+60);expect(shiftTimeframeClock(clock,'5m',1)).toBe(clock+300);expect(shiftTimeframeClock(clock,'15m',1)).toBe(clock+900);});
+ it('animates newly revealed candle smoothly along OHLC path within exact bounds',()=>{for(let n=0;n<=20;n++){const bar=animateNewCandlePath(to,n/20);expect(bar.open).toBe(to.open);expect(bar.high).toBeLessThanOrEqual(to.high);expect(bar.low).toBeGreaterThanOrEqual(to.low);expect(bar.high).toBeGreaterThanOrEqual(Math.max(bar.open,bar.close));expect(bar.low).toBeLessThanOrEqual(Math.min(bar.open,bar.close));}expect(animateNewCandlePath(to,1)).toEqual(to);});
 });
 
 describe('incremental chart history samples',()=>{

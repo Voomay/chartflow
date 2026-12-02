@@ -137,7 +137,11 @@ export function createFileAccountStore(directory){
  const saveNewsletters=async(items)=>{const list=Array.isArray(items)?items:[];await mkdir(directory,{recursive:true,mode:0o700});const temporary=path.join(directory,`newsletters-${randomUUID()}.tmp`);await writeFile(temporary,JSON.stringify(list,null,2),{mode:0o600});await rename(temporary,path.join(directory,'newsletters.json'));return list;};
  const readNewsletterLogs=async()=>{try{const data=JSON.parse(await readFile(path.join(directory,'newsletter-logs.json'),'utf8'));return Array.isArray(data)?data:[];}catch(error){if(error.code==='ENOENT')return [];throw error;}};
  const recordNewsletterLog=async(entry)=>{const list=await readNewsletterLogs();const next=[entry,...list.filter(item=>item&&item.id!==entry.id)].slice(0,500);await mkdir(directory,{recursive:true,mode:0o700});const temporary=path.join(directory,`newsletter-logs-${randomUUID()}.tmp`);await writeFile(temporary,JSON.stringify(next,null,2),{mode:0o600});await rename(temporary,path.join(directory,'newsletter-logs.json'));return entry;};
- return {read,change,readSponsorship,saveSponsorship,readFeedback,saveFeedback,readFeedbackEmails,recordFeedbackEmail,readContactInquiries,saveContactInquiry,readNewsletters,saveNewsletters,readNewsletterLogs,recordNewsletterLog,config:async()=>JSON.parse(await readFile(path.join(directory,'admin.json'),'utf8'))};
+ const readAdBookings=async()=>{try{const data=JSON.parse(await readFile(path.join(directory,'ad-bookings.json'),'utf8'));return Array.isArray(data)?data:[];}catch(error){if(error.code==='ENOENT')return [];throw error;}};
+ const saveAdBooking=async(entry)=>{const list=await readAdBookings();const next=[entry,...list.filter(item=>item&&item.id!==entry.id)].slice(0,250);await mkdir(directory,{recursive:true,mode:0o700});const temporary=path.join(directory,`ad-bookings-${randomUUID()}.tmp`);await writeFile(temporary,JSON.stringify(next,null,2),{mode:0o600});await rename(temporary,path.join(directory,'ad-bookings.json'));return entry;};
+ const readAdSettings=async()=>{try{const data=JSON.parse(await readFile(path.join(directory,'ad-settings.json'),'utf8'));return {adsEnabled:data?.adsEnabled!==false,updatedAt:data?.updatedAt};}catch(error){if(error.code==='ENOENT')return {adsEnabled:true};throw error;}};
+ const saveAdSettings=async(settings)=>{const clean={adsEnabled:settings?.adsEnabled!==false,updatedAt:settings?.updatedAt||new Date().toISOString()};await mkdir(directory,{recursive:true,mode:0o700});const temporary=path.join(directory,`ad-settings-${randomUUID()}.tmp`);await writeFile(temporary,JSON.stringify(clean,null,2),{mode:0o600});await rename(temporary,path.join(directory,'ad-settings.json'));return clean;};
+ return {read,change,readSponsorship,saveSponsorship,readFeedback,saveFeedback,readFeedbackEmails,recordFeedbackEmail,readContactInquiries,saveContactInquiry,readNewsletters,saveNewsletters,readNewsletterLogs,recordNewsletterLog,readAdBookings,saveAdBooking,readAdSettings,saveAdSettings,config:async()=>JSON.parse(await readFile(path.join(directory,'admin.json'),'utf8'))};
 }
 export function createAdminSession(config,now=Date.now()){
  return sealToken({role:'admin',email:config.email,expires:now+8*3600*1000,nonce:randomBytes(12).toString('hex')},config.sessionSecret);
@@ -564,7 +568,48 @@ export function createPlatformHandler({store=createSupabaseAccountStore({fallbac
     return send(200,{ok:true,sponsorship:DEFAULT_SPONSORSHIP,scope});
    }
   }
+  if(req.method==='GET'&&action==='ad-live'){
+   try{
+    const settings=typeof store.readAdSettings==='function'?await store.readAdSettings():{adsEnabled:true};
+    const adsEnabled=settings?.adsEnabled!==false;
+    if(!adsEnabled){
+     return send(200,{ok:true,adsEnabled:false,ads:[],scope});
+    }
+    const list=typeof store.readAdBookings==='function'?await store.readAdBookings():[];
+    const liveAds=list.filter(b=>b&&b.status==='live').map(b=>({id:b.id,spotId:b.spotId,spotIds:Array.isArray(b.spotIds)&&b.spotIds.length?b.spotIds:[b.spotId],brandName:b.brandName,tagline:b.tagline,destinationUrl:b.destinationUrl||'',accentColor:b.accentColor||'#10b981',logoDataUrl:b.logoDataUrl||'',logoBySpot:b.logoBySpot&&typeof b.logoBySpot==='object'?b.logoBySpot:undefined,goLiveDate:b.goLiveDate,endDate:b.endDate,views:Number(b.views)||0,clicks:Number(b.clicks)||0}));
+    return send(200,{ok:true,adsEnabled:true,ads:liveAds,scope});
+   }catch{
+    return send(200,{ok:true,adsEnabled:true,ads:[],scope});
+   }
+  }
+  if(req.method==='GET'&&action==='ad-settings'){
+   try{
+    const settings=typeof store.readAdSettings==='function'?await store.readAdSettings():{adsEnabled:true};
+    return send(200,{ok:true,adsEnabled:settings?.adsEnabled!==false,updatedAt:settings?.updatedAt,scope});
+   }catch{
+    return send(200,{ok:true,adsEnabled:true,scope});
+   }
+  }
   let config;try{config=await store.config();}catch{}
+  if(req.method==='GET'&&action==='ad-bookings'){
+   try{
+    const list=typeof store.readAdBookings==='function'?await store.readAdBookings():[];
+    const reqAdmin=config?validAdminSession(String(req.headers.cookie||'').split(';').map(p=>p.trim()).find(p=>p.startsWith('chart_replay_admin='))?.slice(19),config,now()):false;
+    if(reqAdmin){
+     return send(200,{ok:true,bookings:list,scope});
+    }
+    const qEmail=String(url.searchParams.get('email')||'').trim().toLowerCase();
+    const qRef=String(url.searchParams.get('ref')||'').trim().toUpperCase();
+    if(qEmail&&qRef){
+     const matched=list.filter(b=>String(b.contactEmail||'').toLowerCase()===qEmail&&String(b.referenceCode||'').toUpperCase()===qRef);
+     return send(200,{ok:true,bookings:matched,scope});
+    }
+    const publicSlots=list.map(b=>({id:b.id,spotId:b.spotId,spotIds:Array.isArray(b.spotIds)&&b.spotIds.length?b.spotIds:[b.spotId],goLiveDate:b.goLiveDate,endDate:b.endDate,durationDays:b.durationDays,status:b.status,createdAt:b.createdAt}));
+    return send(200,{ok:true,bookings:publicSlots,scope});
+   }catch{
+    return send(200,{ok:true,bookings:[],scope});
+   }
+  }
   const hasAdmin=Boolean(config?.email&&config?.passwordHash&&config?.sessionSecret);
   const enabled=(local||Boolean(store.remote))&&Boolean(config?.sessionSecret&&(hasAdmin||config?.userAuthEnabled));
   if(req.method==='GET'&&action==='status'){
@@ -680,7 +725,7 @@ export function createPlatformHandler({store=createSupabaseAccountStore({fallbac
   try{
    if(action!=='resend-webhook'&&(!req.headers.origin||new URL(req.headers.origin).host!==req.headers.host))return send(403,{error:'Please use this website to continue.'});
    if(!String(req.headers['content-type']||'').startsWith('application/json'))return send(415,{error:'Use the sign-in form.'});
-   const bodyLimit=action==='sponsorship'?1572864:action==='activity'||action.includes('newsletter')?131072:16384;
+   const bodyLimit=action==='ad-booking'||action==='ad-booking-advertiser-update'?4194304:action==='sponsorship'?1572864:action==='activity'||action.includes('newsletter')?131072:16384;
    let body=req.body;
    if(body===undefined){let raw='';for await(const chunk of req){raw+=chunk;if(Buffer.byteLength(raw)>bodyLimit)return send(413,{error:'Request too large.'});}body=raw;}
    if(typeof body==='string'){if(Buffer.byteLength(body)>bodyLimit)return send(413,{error:'Request too large.'});try{body=JSON.parse(body);}catch{return send(400,{error:'Invalid form data.'});}}
@@ -1108,6 +1153,174 @@ export function createPlatformHandler({store=createSupabaseAccountStore({fallbac
     const sanitized=sanitizeSponsorship(candidate,config.email,now());
     const saved=typeof store.saveSponsorship==='function'?await store.saveSponsorship(sanitized):sanitized;
     return send(200,{ok:true,sponsorship:saved,scope});
+   }
+   if(action==='ad-booking'){
+    const raw=body.booking&&typeof body.booking==='object'?body.booking:body;
+    const validSpots=['chart_loader','in_chart','dashboard_strip','insight_banner','landing_ribbon'];
+    const rawSpotIds=Array.isArray(raw.spotIds)?raw.spotIds.filter(s=>validSpots.includes(s)):[];
+    const spotId=validSpots.includes(raw.spotId)?raw.spotId:(rawSpotIds[0]||'chart_loader');
+    const spotIds=rawSpotIds.length?Array.from(new Set(rawSpotIds)):[spotId];
+    const durationDays=Math.max(1,Math.min(90,Math.round(Number(raw.durationDays)||4)));
+    const goLiveDate=/^\d{4}-\d{2}-\d{2}$/.test(String(raw.goLiveDate||''))?String(raw.goLiveDate):new Date(now()).toISOString().slice(0,10);
+    const endDate=cleanText(raw.endDate,goLiveDate,20);
+    const contactEmail=String(raw.contactEmail||'').trim().toLowerCase();
+    if(!isSafeEmailFormat(contactEmail))return send(400,{error:'Please enter a valid contact email address.'});
+    const existingList=typeof store.readAdBookings==='function'?await store.readAdBookings():[];
+    for(const targetSpot of spotIds){
+     const conflict=existingList.find(b=>{
+      if(!b||(b.status!=='approved'&&b.status!=='live'))return false;
+      const bSpots=Array.isArray(b.spotIds)&&b.spotIds.length?b.spotIds:[b.spotId];
+      if(!bSpots.includes(targetSpot))return false;
+      return b.goLiveDate&&b.endDate&&goLiveDate<=b.endDate&&endDate>=b.goLiveDate;
+     });
+     if(conflict){
+      return send(409,{error:`Placement "${targetSpot}" is already booked and locked from ${conflict.goLiveDate} to ${conflict.endDate}. Please pick another date or an open placement.`});
+     }
+    }
+    const entry={
+     id:cleanText(raw.id,`ad_${now()}`,64),
+     spotId,
+     spotIds,
+     durationDays,
+     goLiveDate,
+     endDate,
+     brandName:cleanText(raw.brandName,'Your Brand',60),
+     tagline:cleanText(raw.tagline,'Supporting South African traders',110),
+     badgeText:'Ad',
+     destinationUrl:cleanText(raw.destinationUrl,'',240),
+     accentColor:typeof raw.accentColor==='string'&&/^#[0-9a-fA-F]{6}$/.test(raw.accentColor.trim())?raw.accentColor.trim().toLowerCase():'#10b981',
+     logoDataUrl:isSafeLogoUrl(raw.logoDataUrl)?raw.logoDataUrl:'',
+     logoBySpot:raw.logoBySpot&&typeof raw.logoBySpot==='object'&&!Array.isArray(raw.logoBySpot)?Object.fromEntries(Object.entries(raw.logoBySpot).filter(([k,v])=>validSpots.includes(k)&&isSafeLogoUrl(v))):undefined,
+     contactName:cleanText(raw.contactName,'Advertiser',80),
+     contactEmail,
+     proofOfPaymentName:cleanText(raw.proofOfPaymentName,'',120),
+     proofOfPaymentDataUrl:typeof raw.proofOfPaymentDataUrl==='string'&&raw.proofOfPaymentDataUrl.startsWith('data:')?raw.proofOfPaymentDataUrl.slice(0,2800000):'',
+     proofOfPaymentSize:Number(raw.proofOfPaymentSize)||0,
+     referenceCode:cleanText(raw.referenceCode,`CR-AD-${String(now()).slice(-6)}`,32),
+     amountZar:Number(raw.amountZar)||0,
+     views:0,
+     clicks:0,
+     status:'pending_verification',
+     createdAt:new Date(now()).toISOString(),
+    };
+    const saved=typeof store.saveAdBooking==='function'?await store.saveAdBooking(entry):entry;
+    return send(201,{ok:true,booking:saved,scope});
+   }
+   if(action==='ad-booking-admin-update'){
+    if(!admin)return send(401,{error:'Administrator sign-in required.'});
+    const list=typeof store.readAdBookings==='function'?await store.readAdBookings():[];
+    const existing=list.find(b=>b&&b.id===String(body.id||''));
+    if(!existing)return send(404,{error:'Ad booking not found.'});
+    const nextStatus=['pending_verification','approved','live','paused','rejected'].includes(body.status)?body.status:existing.status;
+    const updated={...existing,status:nextStatus,updatedAt:new Date(now()).toISOString()};
+    const saved=typeof store.saveAdBooking==='function'?await store.saveAdBooking(updated):updated;
+    return send(200,{ok:true,booking:saved,scope});
+   }
+   if(action==='ad-booking-message'){
+    const list=typeof store.readAdBookings==='function'?await store.readAdBookings():[];
+    const bookingId=String(body.id||'');
+    const text=cleanText(body.text,'',800);
+    if(!text)return send(400,{error:'Please enter a message.'});
+    let existing=null;
+    let sender='advertiser';
+    if(admin){
+     existing=list.find(b=>b&&b.id===bookingId);
+     sender='admin';
+    }else{
+     const email=String(body.contactEmail||'').trim().toLowerCase();
+     const ref=String(body.referenceCode||'').trim().toUpperCase();
+     existing=list.find(b=>b&&b.id===bookingId&&String(b.contactEmail||'').toLowerCase()===email&&String(b.referenceCode||'').toUpperCase()===ref);
+    }
+    if(!existing)return send(404,{error:'Ad booking not found.'});
+    const prevMsgs=Array.isArray(existing.messages)?existing.messages:[];
+    const msg={id:`msg_${now()}_${Math.random().toString(36).slice(2,6)}`,sender,text,createdAt:new Date(now()).toISOString()};
+    const updated={...existing,messages:[...prevMsgs,msg].slice(-100),updatedAt:new Date(now()).toISOString()};
+    const saved=typeof store.saveAdBooking==='function'?await store.saveAdBooking(updated):updated;
+    return send(200,{ok:true,booking:saved,message:msg,scope});
+   }
+   if(action==='ad-booking-track'){
+    const list=typeof store.readAdBookings==='function'?await store.readAdBookings():[];
+    const existing=list.find(b=>b&&b.id===String(body.id||''));
+    if(!existing)return send(404,{error:'Ad booking not found.'});
+    const ev=body.event==='click'?'click':'view';
+    const updated={
+     ...existing,
+     views:(Number(existing.views)||0)+(ev==='view'?1:0),
+     clicks:(Number(existing.clicks)||0)+(ev==='click'?1:0),
+    };
+    const saved=typeof store.saveAdBooking==='function'?await store.saveAdBooking(updated):updated;
+    return send(200,{ok:true,id:saved.id,views:saved.views,clicks:saved.clicks,scope});
+   }
+   if(action==='ad-settings'){
+    if(!admin)return send(401,{error:'Administrator sign-in required.'});
+    const payload={adsEnabled:body.adsEnabled!==false,updatedAt:new Date(now()).toISOString()};
+    const saved=typeof store.saveAdSettings==='function'?await store.saveAdSettings(payload):payload;
+    return send(200,{ok:true,adsEnabled:saved.adsEnabled,updatedAt:saved.updatedAt,scope});
+   }
+   if(action==='ad-booking-advertiser-update'){
+    const list=typeof store.readAdBookings==='function'?await store.readAdBookings():[];
+    const email=String(body.contactEmail||'').trim().toLowerCase();
+    const ref=String(body.referenceCode||'').trim().toUpperCase();
+    const existing=list.find(b=>b&&b.id===String(body.id||'')&&String(b.contactEmail||'').toLowerCase()===email&&String(b.referenceCode||'').toUpperCase()===ref);
+    if(!existing)return send(404,{error:'Booking not found for this email and reference code.'});
+    const nextStatus=body.status==='paused'||body.status==='live'||body.status==='pending_verification'?body.status:existing.status;
+    const nextLogo=body.logoDataUrl!==undefined?(isSafeLogoUrl(body.logoDataUrl)?body.logoDataUrl:existing.logoDataUrl):existing.logoDataUrl;
+    const updated={
+     ...existing,
+     status:nextStatus,
+     brandName:body.brandName!==undefined?cleanText(body.brandName,existing.brandName,60):existing.brandName,
+     tagline:body.tagline!==undefined?cleanText(body.tagline,existing.tagline,110):existing.tagline,
+     destinationUrl:body.destinationUrl!==undefined?cleanText(body.destinationUrl,'',240):existing.destinationUrl,
+     accentColor:typeof body.accentColor==='string'&&/^#[0-9a-fA-F]{6}$/.test(body.accentColor.trim())?body.accentColor.trim().toLowerCase():existing.accentColor,
+     logoDataUrl:nextLogo,
+     durationDays:Number(body.durationDays)>0?Number(body.durationDays):existing.durationDays,
+     endDate:body.endDate&&/^\d{4}-\d{2}-\d{2}$/.test(String(body.endDate))?String(body.endDate):existing.endDate,
+     amountZar:Number(body.amountZar)>=0&&body.amountZar!==undefined?Number(body.amountZar):existing.amountZar,
+     updatedAt:new Date(now()).toISOString(),
+    };
+    const saved=typeof store.saveAdBooking==='function'?await store.saveAdBooking(updated):updated;
+    return send(200,{ok:true,booking:saved,scope});
+   }
+   if(action==='ad-booking-message'){
+    const list=typeof store.readAdBookings==='function'?await store.readAdBookings():[];
+    const bookingId=String(body.id||'');
+    const text=cleanText(body.text,'',800);
+    if(!text)return send(400,{error:'Please enter a message.'});
+    let existing=null;
+    let sender='advertiser';
+    if(admin){
+     existing=list.find(b=>b&&b.id===bookingId);
+     sender='admin';
+    }else{
+     const email=String(body.contactEmail||'').trim().toLowerCase();
+     const ref=String(body.referenceCode||'').trim().toUpperCase();
+     existing=list.find(b=>b&&b.id===bookingId&&String(b.contactEmail||'').toLowerCase()===email&&String(b.referenceCode||'').toUpperCase()===ref);
+    }
+    if(!existing)return send(404,{error:'Ad booking not found.'});
+    const prevMsgs=Array.isArray(existing.messages)?existing.messages:[];
+    const msg={id:`msg_${now()}_${Math.random().toString(36).slice(2,6)}`,sender,text,createdAt:new Date(now()).toISOString()};
+    const updated={...existing,messages:[...prevMsgs,msg].slice(-100),updatedAt:new Date(now()).toISOString()};
+    const saved=typeof store.saveAdBooking==='function'?await store.saveAdBooking(updated):updated;
+    return send(200,{ok:true,booking:saved,message:msg,scope});
+   }
+   if(action==='ad-booking-track'){
+    const list=typeof store.readAdBookings==='function'?await store.readAdBookings():[];
+    const existing=list.find(b=>b&&b.id===String(body.id||''));
+    if(!existing)return send(404,{error:'Ad booking not found.'});
+    const ev=body.event==='click'?'click':'view';
+    const updated={
+     ...existing,
+     views:(Number(existing.views)||0)+(ev==='view'?1:0),
+     clicks:(Number(existing.clicks)||0)+(ev==='click'?1:0),
+    };
+    const saved=typeof store.saveAdBooking==='function'?await store.saveAdBooking(updated):updated;
+    return send(200,{ok:true,id:saved.id,views:saved.views,clicks:saved.clicks,scope});
+   }
+   if(action==='ad-settings'){
+    if(!admin)return send(401,{error:'Administrator sign-in required.'});
+    const payload={adsEnabled:body.adsEnabled!==false,updatedAt:new Date(now()).toISOString()};
+    const saved=typeof store.saveAdSettings==='function'?await store.saveAdSettings(payload):payload;
+    return send(200,{ok:true,adsEnabled:saved.adsEnabled,updatedAt:saved.updatedAt,scope});
    }
    if(action==='user-logout'){res.setHeader('Set-Cookie',`chart_replay_user=; ${userCookieOptions}; Max-Age=0`);return send(200,{ok:true});}
    if(action==='activity'){

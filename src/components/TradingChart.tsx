@@ -5,7 +5,7 @@ import {computeEngulfingVolumeMomentum,EngulfingFilter} from '../services/engulf
 import {computeHistoricalOrderFlow,OrderFlowSignalFilter} from '../services/orderFlowIndicator';
 import {computeCRTOverlay} from '../services/crtOverlayIndicator';
 import {computeCandleSR} from '../services/candleSRIndicator';
-import {interpolateRevealedCandle,revealedHistorySamplesMatch} from '../services/replayPresentation';
+import {animateNewCandlePath,interpolateRevealedCandle,revealedHistorySamplesMatch} from '../services/replayPresentation';
 import {
   clipExtendedLine,
   computeHorizontalRaySpan,
@@ -6701,13 +6701,23 @@ export const TradingChart: React.FC<TradingChartProps> = ({
       prevMeta.timeframe !== timeframe ||
       prevMeta.length === 0;
 
+    const isSlidingWindowAdvance =
+      !isDatasetSwitch &&
+      isReplayMode &&
+      prevMeta.firstTime <= firstTime &&
+      lastTime >= prevMeta.lastTime &&
+      lastTime - prevMeta.lastTime <= stepSec * 2 &&
+      candles.length === prevMeta.length;
+
     const isIncrementalAppendOrUpdate =
       !isDatasetSwitch &&
-      prevMeta.firstTime === firstTime &&
-      candles.length >= prevMeta.length;
+      ((prevMeta.firstTime === firstTime && candles.length >= prevMeta.length) ||
+        isSlidingWindowAdvance);
 
     const addedBarsCount = isIncrementalAppendOrUpdate
-      ? Math.max(0, candles.length - prevMeta.length)
+      ? isSlidingWindowAdvance
+        ? (lastTime > prevMeta.lastTime ? 1 : 0)
+        : Math.max(0, candles.length - prevMeta.length)
       : 0;
 
     const isReplaySkipOrJump =
@@ -6794,7 +6804,7 @@ export const TradingChart: React.FC<TradingChartProps> = ({
     };
 
     cancelAnimationFrame(replayAnimationFrame.current);
-    const historyUnchanged = revealedHistorySamplesMatch(prevMeta,candles);
+    const historyUnchanged = isSlidingWindowAdvance || revealedHistorySamplesMatch(prevMeta,candles);
     if (isIncrementalAppendOrUpdate && historyUnchanged && subscribeBarCallbackRef.current && !focusVersionChanged) {
       const chartStore = (chart as any)._chartStore;
       const beforeDiff =
@@ -6810,12 +6820,16 @@ export const TradingChart: React.FC<TradingChartProps> = ({
       const startIndex = Math.max(0, prevMeta.length - 1);
       for (let i = startIndex; i < candles.length-1; i++) update(toKLineData(candles[i]));
       if(animate){
-        const from:Candle=current&&current.timestamp===target.time*1000?{time:target.time,open:current.open,high:current.high,low:current.low,close:current.close,volume:current.volume??0}:{...target,high:target.open,low:target.open,close:target.open,volume:0};
+        const isSameBar=Boolean(current&&current.timestamp===target.time*1000);
+        const from:Candle=isSameBar?{time:target.time,open:current.open,high:current.high,low:current.low,close:current.close,volume:current.volume??0}:{...target,high:target.open,low:target.open,close:target.open,volume:0};
         update(toKLineData(from));
         const started=performance.now();
         const frame=(now:number)=>{
           const progress=Math.min(1,(now-started)/replayAnimationMs);
-          update(toKLineData(interpolateRevealedCandle(from,target,progress)));
+          const nextBar=isSameBar
+            ?interpolateRevealedCandle(from,target,progress)
+            :animateNewCandlePath(target,progress);
+          update(toKLineData(nextBar));
           if(progress<1)replayAnimationFrame.current=requestAnimationFrame(frame);
           else drawOverlay();
         };
@@ -6888,7 +6902,12 @@ export const TradingChart: React.FC<TradingChartProps> = ({
         chart.setBarSpace(savedBarSpace);
       }
       if (typeof savedRightDiff === 'number' && Number.isFinite(savedRightDiff) && typeof chartStore?.setLastBarRightSideDiffBarCount === 'function') {
-        const clampedDiff = firstTime < prevMeta.firstTime ? savedRightDiff : savedRightDiff < -5 ? 14 : savedRightDiff;
+        const clampedDiff =
+          firstTime < prevMeta.firstTime || isReplayMode
+            ? savedRightDiff
+            : savedRightDiff < -5
+            ? 14
+            : savedRightDiff;
         chartStore.setLastBarRightSideDiffBarCount(clampedDiff);
         chartStore._adjustVisibleRange?.();
       } else {
@@ -10013,32 +10032,31 @@ export const TradingChart: React.FC<TradingChartProps> = ({
         </div>
       )}
 
-      {/* Bottom-Left Reset & Auto-Fit Button */}
-      <div className="absolute bottom-12 left-2 sm:left-3 z-20 flex items-center gap-1 sm:gap-1.5">
+      {/* Bottom-Left Reset & Auto-Fit Icon Buttons */}
+      <div className="absolute bottom-12 left-2 sm:left-3 z-20 flex items-center gap-1.5">
         <button
           onClick={handleResetView}
-          className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded border text-[10px] sm:text-[11px] shadow-sm transition ${
+          aria-label="Auto-Fit Price & Time Scale"
+          className={`flex items-center justify-center p-1.5 rounded-lg border shadow-sm transition ${
             isLight
               ? 'bg-white hover:bg-[#f0f3fa] border-[#e0e3eb] text-[#131722]'
               : 'bg-[#1e222d]/90 hover:bg-[#262b38] border-[#2a2e39] text-gray-300'
           }`}
           title="Auto-Fit Price & Time Scale"
         >
-          <RotateCcw className="w-3 h-3 text-[#2962ff]" />
-          <span>Auto Fit</span>
-          <span className="hidden sm:inline">Chart</span>
+          <RotateCcw className="w-3.5 h-3.5 text-[#2962ff]" />
         </button>
         <button
           onClick={handleTakeChartScreenshot}
-          className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded border text-[10px] sm:text-[11px] shadow-sm transition ${
+          aria-label="Take Chart Screenshot (PNG)"
+          className={`flex items-center justify-center p-1.5 rounded-lg border shadow-sm transition ${
             isLight
               ? 'bg-white hover:bg-[#f0f3fa] border-[#e0e3eb] text-[#131722]'
               : 'bg-[#1e222d]/90 hover:bg-[#262b38] border-[#2a2e39] text-gray-300'
           }`}
           title="Take Chart Screenshot (PNG)"
         >
-          <Camera className="w-3 h-3 text-cyan-500" />
-          <span>Screenshot</span>
+          <Camera className="w-3.5 h-3.5 text-cyan-500" />
         </button>
         {!isReplayMode && onReturnToReplay && <button onClick={onReturnToReplay} className="px-2 py-1 rounded border border-amber-500/40 bg-[#131722] text-amber-400 text-[10px]">Return to Replay</button>}
       </div>

@@ -167,7 +167,12 @@ const AdvertisePage = React.lazy(() =>
 const AdvertiserPortalPage = React.lazy(() =>
   import('./components/AdvertiserPortalPage').then((m) => ({ default: m.AdvertiserPortalPage }))
 );
+const ChartSponsorLoader = React.lazy(() =>
+  import('./components/ChartSponsorLoader').then((m) => ({ default: m.ChartSponsorLoader }))
+);
 import { SubtleAdSpot } from './components/SubtleAdSpot';
+import { fetchAdSettings } from './services/adPlacements';
+import { loadSponsorshipConfig } from './services/sponsorship';
 const SitemapPage = React.lazy(() =>
   import('./components/SitemapPage').then((m) => ({ default: m.SitemapPage }))
 );
@@ -1424,7 +1429,30 @@ export function App() {
     )
   );
   const hasVisitedChartsRef = useRef<Set<string>>(new Set());
-  const chartSponsorLoading = false;
+  const [chartSponsorLoading, setChartSponsorLoading] = useState<boolean>(false);
+  const shownLoaderForTerminalVisitRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    if (activeView !== 'terminal') {
+      shownLoaderForTerminalVisitRef.current = false;
+      setChartSponsorLoading(false);
+      return;
+    }
+    if (shownLoaderForTerminalVisitRef.current) return;
+    shownLoaderForTerminalVisitRef.current = true;
+    let cancelled = false;
+    void Promise.all([fetchAdSettings(), loadSponsorshipConfig()]).then(
+      ([adSettings, sponsorCfg]) => {
+        if (cancelled) return;
+        if (adSettings.adsEnabled && sponsorCfg.enabled) {
+          setChartSponsorLoading(true);
+        }
+      }
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [activeView]);
 
   useEffect(() => {
     if (!currentUser?.email) {
@@ -3046,14 +3074,17 @@ export function App() {
     setActiveView(currentUser?'dashboard':'landing');
   };
 
-  // Shared public-site header (homepage, Trader's Insight, Partners, Contact).
+  // Shared public-site header (homepage, Trader's Insight, Partners, Contact, Advertise).
   const leavePublicSubPages=()=>{
     setLegalPage(null);
     setSitemapPage(false);
     setPartnerPage(false);
     setContactRoute({active:false,category:'general_inquiry'});
     setComingSoon(false);
+    setAdminPage(false);
     setInsightRoute({active:false,slug:null});
+    setAdvertiseRoute((prev) => ({ ...prev, active: false }));
+    setAdvertiserPortal(false);
   };
   const goToHomeSection=(sectionId:string|null)=>{
     window.history.pushState({},'','/');
@@ -3073,9 +3104,10 @@ export function App() {
     onNavigateSection:(id:string)=>goToHomeSection(id),
     onOpenTradersInsight:()=>{leavePublicSubPages();openTradersInsight(null);},
     onOpenPartners:openPartnerPage,
-    onOpenContact:()=>openContactPage('general_inquiry'),
+    onOpenContact:()=>{leavePublicSubPages();openContactPage('general_inquiry');},
     onOpenLogin:(mode:'login'|'signup')=>{
       leavePublicSubPages();
+      window.history.pushState({}, '', mode === 'signup' ? '/signup' : '/login');
       setLoginInitialMode(mode);
       setActiveView('login');
     },
@@ -4906,6 +4938,23 @@ export function App() {
       {/* Celebratory Confetti & Challenge Breach / Pass Alert Modal */}
       {unsubscribeOverlay}
       {challengeResultOverlay}
+
+      {chartSponsorLoading && (
+        <Suspense fallback={null}>
+          <ChartSponsorLoader
+            open={chartSponsorLoading}
+            symbol={symbol}
+            timeframe={timeframe}
+            sessionName={activeSession.name}
+            theme={theme}
+            onComplete={() => setChartSponsorLoading(false)}
+            onAdvertise={() => {
+              setChartSponsorLoading(false);
+              openAdStudio('chart_loader');
+            }}
+          />
+        </Suspense>
+      )}
     </div>
     </Suspense>
   );

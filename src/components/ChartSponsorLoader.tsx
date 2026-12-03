@@ -45,10 +45,12 @@ export function ChartSponsorCardPreview({
   usePlatformLogoFallback?: boolean;
 }) {
   const isLight = theme === 'light';
-  const logoSrc = isLight
-    ? config.logoLightUrl || '/xm-logo-light.png'
-    : config.logoDarkUrl || config.logoLightUrl || '/xm-logo-dark.png';
-  const accentColor = config.accentColor || '#e11d24';
+  const rawLogoSrc = isLight
+    ? config.logoLightUrl || ''
+    : config.logoDarkUrl || config.logoLightUrl || '';
+  const logoSrc = /xm-logo/i.test(rawLogoSrc) ? '' : rawLogoSrc;
+  const showPlatformLogo = usePlatformLogoFallback || !logoSrc;
+  const accentColor = config.accentColor || '#10b981';
 
   return (
     <div
@@ -84,7 +86,7 @@ export function ChartSponsorCardPreview({
             : 'border-white/[0.07] bg-white/[0.03]'
         }`}
       >
-        {usePlatformLogoFallback ? (
+        {showPlatformLogo ? (
           <ChartReplayLogo
             size={42}
             textClassName={isLight ? '!text-slate-900' : '!text-white'}

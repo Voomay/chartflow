@@ -1187,14 +1187,17 @@ function mapSponsorshipRow(row) {
       ? row.rules_data.enabled
       : false;
   const src = row.rules_data && typeof row.rules_data === 'object' ? row.rules_data : row;
+  const rawLight = src.logoLightUrl || src.logo_light_url || '';
+  const rawDark = src.logoDarkUrl || src.logo_dark_url || '';
+  const cleanName = (src.sponsorName || src.sponsor_name || 'Chart Replay').trim();
   return {
     enabled: enabledVal,
-    sponsorName: src.sponsorName || src.sponsor_name || 'XM',
-    badgeText: src.badgeText || src.badge_text || 'Official Session Partner',
+    sponsorName: cleanName.toUpperCase() === 'XM' ? 'Chart Replay' : cleanName,
+    badgeText: src.badgeText || src.badge_text || 'Ad',
     headlinePrefix:
       src.headlinePrefix ||
       src.headline_prefix ||
-      "Today's session is sponsored by",
+      "Today's session is supported by",
     subtext: src.subtext || 'Preparing your chart workspace for',
     footerLeftText:
       src.footerLeftText ||
@@ -1204,9 +1207,9 @@ function mapSponsorshipRow(row) {
       src.footerRightText ||
       src.footer_right_text ||
       'Click anywhere to skip',
-    accentColor: src.accentColor || src.accent_color || '#e11d24',
-    logoLightUrl: src.logoLightUrl || src.logo_light_url || '/xm-logo-light.png',
-    logoDarkUrl: src.logoDarkUrl || src.logo_dark_url || '/xm-logo-dark.png',
+    accentColor: src.accentColor || src.accent_color || '#10b981',
+    logoLightUrl: /xm-logo/i.test(rawLight) ? '' : rawLight,
+    logoDarkUrl: /xm-logo/i.test(rawDark) ? '' : rawDark,
     updatedBy: src.updatedBy || src.updated_by || 'admin',
     updatedAt: src.updatedAt || src.updated_at || row.updated_at || new Date().toISOString(),
   };

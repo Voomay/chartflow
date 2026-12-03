@@ -21,15 +21,15 @@ export interface SponsorshipConfig {
 
 export const DEFAULT_SPONSORSHIP_CONFIG: SponsorshipConfig = {
   enabled: false,
-  sponsorName: 'XM',
-  badgeText: 'Official Session Partner',
-  headlinePrefix: "Today's session is sponsored by",
+  sponsorName: 'Chart Replay',
+  badgeText: 'Ad',
+  headlinePrefix: "Today's session is supported by",
   subtext: 'Preparing your chart workspace for',
   footerLeftText: 'Loading candles & analysis tools…',
   footerRightText: 'Click anywhere to skip',
-  accentColor: '#e11d24',
-  logoLightUrl: '/xm-logo-light.png',
-  logoDarkUrl: '/xm-logo-dark.png',
+  accentColor: '#10b981',
+  logoLightUrl: '',
+  logoDarkUrl: '',
 };
 
 const SPONSORSHIP_CACHE_KEY = 'chart_replay_sponsorship_v1';
@@ -80,19 +80,24 @@ export function normalizeSponsorshipConfig(
   if (!raw || typeof raw !== 'object') {
     return { ...DEFAULT_SPONSORSHIP_CONFIG };
   }
-  const logoLight = isSafeLogoUrl(raw.logoLightUrl)
-    ? raw.logoLightUrl!.trim()
-    : DEFAULT_SPONSORSHIP_CONFIG.logoLightUrl;
-  const logoDark = isSafeLogoUrl(raw.logoDarkUrl)
-    ? raw.logoDarkUrl!.trim()
-    : isSafeLogoUrl(raw.logoLightUrl)
-    ? raw.logoLightUrl!.trim()
-    : DEFAULT_SPONSORSHIP_CONFIG.logoDarkUrl;
+  const isXmUrl = (u: unknown) => typeof u === 'string' && /xm-logo/i.test(u);
+  const logoLight =
+    isSafeLogoUrl(raw.logoLightUrl) && !isXmUrl(raw.logoLightUrl)
+      ? raw.logoLightUrl!.trim()
+      : DEFAULT_SPONSORSHIP_CONFIG.logoLightUrl;
+  const logoDark =
+    isSafeLogoUrl(raw.logoDarkUrl) && !isXmUrl(raw.logoDarkUrl)
+      ? raw.logoDarkUrl!.trim()
+      : logoLight || DEFAULT_SPONSORSHIP_CONFIG.logoDarkUrl;
+  const rawName =
+    typeof raw.sponsorName === 'string' && raw.sponsorName.trim().toUpperCase() === 'XM'
+      ? DEFAULT_SPONSORSHIP_CONFIG.sponsorName
+      : raw.sponsorName;
 
   return {
     enabled: typeof raw.enabled === 'boolean' ? raw.enabled : false,
     sponsorName: sanitizeText(
-      raw.sponsorName,
+      rawName,
       DEFAULT_SPONSORSHIP_CONFIG.sponsorName,
       80
     ),

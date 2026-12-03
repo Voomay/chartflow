@@ -44,15 +44,15 @@ export function adminAccountProjection(user,nowMs=Date.now(),onlineUserIds=new S
 }
 export const DEFAULT_SPONSORSHIP={
  enabled:false,
- sponsorName:'XM',
- badgeText:'Official Session Partner',
- headlinePrefix:"Today's session is sponsored by",
+ sponsorName:'Chart Replay',
+ badgeText:'Ad',
+ headlinePrefix:"Today's session is supported by",
  subtext:'Preparing your chart workspace for',
  footerLeftText:'Loading candles & analysis tools…',
  footerRightText:'Click anywhere to skip',
- accentColor:'#e11d24',
- logoLightUrl:'/xm-logo-light.png',
- logoDarkUrl:'/xm-logo-dark.png',
+ accentColor:'#10b981',
+ logoLightUrl:'',
+ logoDarkUrl:'',
 };
 const SAFE_DATA_IMAGE_RE=/^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i;
 function isSafeLogoUrl(url){

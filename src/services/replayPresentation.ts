@@ -5,7 +5,8 @@ import type {Candle} from '../types/trading';
 export function interpolateRevealedCandle(from:Candle,to:Candle,progress:number):Candle {
   const t=Math.max(0,Math.min(1,progress));
   if(t===1||from.time!==to.time)return {...to};
-  const ease=t*t*(3-2*t);
+  // Continuous ease-out so consecutive ticks chain without a stop-start pause at t=0
+  const ease=1-Math.pow(1-t,2);
   const mix=(a:number,b:number)=>a+(b-a)*ease;
   const close=mix(from.close,to.close),open=to.open;
   return {...to,open,close,high:Math.max(open,close,mix(from.high,to.high)),low:Math.min(open,close,mix(from.low,to.low)),volume:mix(from.volume,to.volume)};

@@ -4575,7 +4575,7 @@ export function App() {
               isChartFullscreen={isChartWideMode}
               onToggleChartFullscreen={() => setIsChartWideMode((v) => !v)}
               theme={theme}
-              replayAnimationMs={isPlaying&&!isPresentTime&&activeSession.smoothCandles!==false?Math.min(950,Math.max(120,Math.round(playbackSpeedMs*0.94))):0}
+              replayAnimationMs={isPlaying&&!isPresentTime&&activeSession.smoothCandles!==false?Math.max(60,playbackSpeedMs):0}
               displayTimezone={activeSession.displayTimezone||'Africa/Johannesburg'}
               indicators={chartIndicators}
               onToggleIndicator={handleToggleIndicator}
@@ -4732,7 +4732,7 @@ export function App() {
                   isChartFullscreen={false}
                   onToggleChartFullscreen={() => {}}
                   theme={theme}
-                  replayAnimationMs={isPlaying&&!isPresentTime&&activeSession.smoothCandles!==false?Math.min(950,Math.max(120,Math.round(playbackSpeedMs*0.94))):0}
+                  replayAnimationMs={isPlaying&&!isPresentTime&&activeSession.smoothCandles!==false?Math.max(60,playbackSpeedMs):0}
               displayTimezone={activeSession.displayTimezone||'Africa/Johannesburg'}
               indicators={chartIndicators}
               onToggleIndicator={handleToggleIndicator}

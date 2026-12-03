@@ -6822,7 +6822,7 @@ export const TradingChart: React.FC<TradingChartProps> = ({
       if(animate){
         const isSameBar=Boolean(current&&current.timestamp===target.time*1000);
         const from:Candle=isSameBar?{time:target.time,open:current.open,high:current.high,low:current.low,close:current.close,volume:current.volume??0}:{...target,high:target.open,low:target.open,close:target.open,volume:0};
-        update(toKLineData(from));
+        if(!isSameBar)update(toKLineData(from));
         const started=performance.now();
         const frame=(now:number)=>{
           const progress=Math.min(1,(now-started)/replayAnimationMs);

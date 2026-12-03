@@ -2133,6 +2133,196 @@ export interface StepEvaluationOutcome {
   passedNow: PassedEventRecord | null;
 }
 
+function applyMarginStopOutProtection(params: {
+  session: TradingSession;
+  timestampSec: number;
+  positions: BacktestPosition[];
+  currentBalance: number;
+  worstIntrabarUnrealizedPnl: number;
+  worstFloatingByPosId: Map<string, number>;
+  worstExitPriceByPosId: Map<string, number>;
+  nextRealizedPnL: number;
+  nextTradeEvents: TradeEventRecord[];
+  closedTrades: StepEvaluationOutcome['closedTrades'];
+  currency: AccountCurrency;
+}): {
+  positions: BacktestPosition[];
+  nextRealizedPnL: number;
+  worstIntrabarUnrealizedPnl: number;
+} {
+  const {
+    session,
+    timestampSec,
+    positions,
+    currentBalance,
+    worstFloatingByPosId,
+    worstExitPriceByPosId,
+    nextTradeEvents,
+    closedTrades,
+    currency,
+  } = params;
+  let { nextRealizedPnL, worstIntrabarUnrealizedPnl } = params;
+
+  const openPositions = positions.filter((p) => p.status === 'OPEN');
+  if (openPositions.length === 0) {
+    return { positions, nextRealizedPnL, worstIntrabarUnrealizedPnl };
+  }
+
+  const stopOutPct =
+    session.frozenConfig?.moreOptions?.marginStopOutPct ??
+    session.moreOptions?.marginStopOutPct ??
+    50;
+
+  const marginById = new Map<string, number>();
+  let runningUsedMargin = 0;
+  let remainingCurrentUnrealized = 0;
+  for (const pos of openPositions) {
+    const sym = pos.symbol || session.activeAsset || 'XAUUSD';
+    const margin = calculateRequiredMargin(pos.lotSize, pos.entryPrice, sym, session)
+      .requiredMarginAccount;
+    marginById.set(pos.id, margin);
+    runningUsedMargin += margin;
+    remainingCurrentUnrealized += pos.openFloatingPnl ?? 0;
+  }
+
+  const initialFloor = Math.max(0, Number((runningUsedMargin * (stopOutPct / 100)).toFixed(2)));
+  const initialCurrentEquity = Number((currentBalance + remainingCurrentUnrealized).toFixed(2));
+  const initialWorstEquity = Number((currentBalance + worstIntrabarUnrealizedPnl).toFixed(2));
+
+  if (initialWorstEquity > initialFloor && initialCurrentEquity > initialFloor) {
+    return { positions, nextRealizedPnL, worstIntrabarUnrealizedPnl };
+  }
+
+  // Close worst-losing open positions first until equity recovers above stop-out floor (or balance >= 0)
+  const sortedOpen = [...openPositions].sort((a, b) => {
+    const aWorst = Math.min(worstFloatingByPosId.get(a.id) ?? a.openFloatingPnl ?? 0, a.openFloatingPnl ?? 0);
+    const bWorst = Math.min(worstFloatingByPosId.get(b.id) ?? b.openFloatingPnl ?? 0, b.openFloatingPnl ?? 0);
+    return aWorst - bWorst;
+  });
+
+  let runningBalance = currentBalance;
+  let remainingWorstUnrealized = worstIntrabarUnrealizedPnl;
+  const closedById = new Map<string, BacktestPosition>();
+
+  for (const pos of sortedOpen) {
+    const floor = Math.max(0, Number((runningUsedMargin * (stopOutPct / 100)).toFixed(2)));
+    const worstEq = Number((runningBalance + remainingWorstUnrealized).toFixed(2));
+    const currEq = Number((runningBalance + remainingCurrentUnrealized).toFixed(2));
+    if (worstEq > floor && currEq > floor) {
+      break;
+    }
+
+    const sym = pos.symbol || session.activeAsset || 'XAUUSD';
+    const spec = getEffectiveInstrumentSpec(sym, session);
+    const dec = spec.decimals;
+
+    const posCurrentPnl = pos.openFloatingPnl ?? 0;
+    const posWorstPnl = worstFloatingByPosId.get(pos.id) ?? posCurrentPnl;
+    const posWorstPrice = worstExitPriceByPosId.get(pos.id) ?? pos.entryPrice;
+
+    const otherWorst = remainingWorstUnrealized - posWorstPnl;
+    const targetPnlAtFloor = Number((floor - (runningBalance + otherWorst)).toFixed(2));
+    const rawStopPnl = Math.min(posWorstPnl, posCurrentPnl);
+
+    // Clamp at stop-out floor when crossed intrabar, and always enforce Negative Balance Protection (>= -runningBalance)
+    const minAllowedPnl = -Math.max(0, runningBalance);
+    const desiredCloseLegPnl =
+      targetPnlAtFloor <= 0 && rawStopPnl < targetPnlAtFloor
+        ? Math.max(minAllowedPnl, targetPnlAtFloor)
+        : Math.max(minAllowedPnl, rawStopPnl);
+
+    const pnlPerUnit = calculatePositionPnl(
+      pos.side,
+      pos.entryPrice,
+      pos.side === 'LONG' ? pos.entryPrice + 1 : pos.entryPrice - 1,
+      pos.lotSize,
+      sym,
+      session
+    );
+
+    let exitPrice = posWorstPrice;
+    if (pnlPerUnit > 0) {
+      const priceDelta = desiredCloseLegPnl / pnlPerUnit;
+      const candidatePrice =
+        pos.side === 'LONG' ? pos.entryPrice + priceDelta : pos.entryPrice - priceDelta;
+      if (Number.isFinite(candidatePrice) && candidatePrice > 0) {
+        exitPrice = Number(candidatePrice.toFixed(dec));
+      }
+    }
+
+    const rawExitPnl = calculatePositionPnl(
+      pos.side,
+      pos.entryPrice,
+      exitPrice,
+      pos.lotSize,
+      sym,
+      session
+    );
+    const closeLegPnl = Number(Math.max(minAllowedPnl, rawExitPnl).toFixed(2));
+    const totalNetPnl = Number(
+      ((pos.bankedPartialPnl ?? 0) + closeLegPnl - (pos.commissionPaid ?? 0)).toFixed(2)
+    );
+    const initialRiskDollars = pos.initialRiskDollars ?? 0;
+    const rMult =
+      initialRiskDollars > 0 ? Number((totalNetPnl / initialRiskDollars).toFixed(2)) : null;
+
+    const closedPos: BacktestPosition = {
+      ...pos,
+      status: 'CLOSED_BREACH',
+      exitPrice,
+      exitTime: timestampSec,
+      openFloatingPnl: 0,
+      grossPnl: Number(((pos.bankedPartialPnl ?? 0) + closeLegPnl).toFixed(2)),
+      pnl: totalNetPnl,
+      rMultiple: rMult,
+    };
+
+    closedById.set(pos.id, closedPos);
+    closedTrades.push({ position: closedPos, reason: 'BREACH' });
+
+    const triggerEquity = Math.min(worstEq, currEq);
+    nextTradeEvents.push({
+      id: `evt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      sessionId: session.id,
+      positionId: pos.id,
+      symbol: sym,
+      timestamp: timestampSec,
+      type: 'POSITION_CLOSED_BREACH',
+      description: `Margin Stop-Out / Negative Balance Protection triggered (equity ${formatMoney(
+        triggerEquity,
+        currency
+      )} <= stop-out floor ${formatMoney(
+        floor,
+        currency
+      )}). Position force-closed at ${exitPrice.toFixed(dec)} (${formatMoney(
+        totalNetPnl,
+        currency,
+        true
+      )}).`,
+      price: exitPrice,
+      lotSize: pos.lotSize,
+      pnlDelta: closeLegPnl,
+    });
+
+    nextRealizedPnL = Number((nextRealizedPnL + closeLegPnl).toFixed(2));
+    runningBalance = Number((runningBalance + closeLegPnl).toFixed(2));
+    runningUsedMargin = Math.max(0, Number((runningUsedMargin - (marginById.get(pos.id) ?? 0)).toFixed(2)));
+    remainingCurrentUnrealized = Number((remainingCurrentUnrealized - posCurrentPnl).toFixed(2));
+    remainingWorstUnrealized = Number((remainingWorstUnrealized - posWorstPnl).toFixed(2));
+    worstIntrabarUnrealizedPnl = remainingWorstUnrealized;
+  }
+
+  if (closedById.size === 0) {
+    return { positions, nextRealizedPnL, worstIntrabarUnrealizedPnl };
+  }
+
+  return {
+    positions: positions.map((p) => closedById.get(p.id) ?? p),
+    nextRealizedPnL,
+    worstIntrabarUnrealizedPnl,
+  };
+}
+
 export function evaluateSessionAt1mTimestamp(
   session: TradingSession,
   timestampSec: number
@@ -2166,6 +2356,8 @@ export function evaluateSessionAt1mTimestamp(
 
   // Track worst-case intrabar unrealized PnL across all open positions during this 1m bar
   let worstIntrabarUnrealizedPnl = 0;
+  const worstFloatingByPosId = new Map<string, number>();
+  const worstExitPriceByPosId = new Map<string, number>();
 
   const updatedPositions = (session.positions ?? []).map((pos) => {
     const sym = pos.symbol || session.activeAsset || 'XAUUSD';
@@ -2461,6 +2653,8 @@ export function evaluateSessionAt1mTimestamp(
 
       // Mark-to-market open LONG position at markBidClose
       worstIntrabarUnrealizedPnl += worstFloating;
+      worstFloatingByPosId.set(activePos.id, worstFloating);
+      worstExitPriceByPosId.set(activePos.id, effectiveWorstPrice);
       const openFloatingPnl = calculatePositionPnl(
         'LONG',
         activePos.entryPrice,
@@ -2641,6 +2835,8 @@ export function evaluateSessionAt1mTimestamp(
       }
 
       worstIntrabarUnrealizedPnl += worstFloating;
+      worstFloatingByPosId.set(activePos.id, worstFloating);
+      worstExitPriceByPosId.set(activePos.id, effectiveWorstPrice);
       const openFloatingPnl = calculatePositionPnl(
         'SHORT',
         activePos.entryPrice,
@@ -2676,13 +2872,40 @@ export function evaluateSessionAt1mTimestamp(
     }
   });
 
-  const authoritativeRealizedAfterBar = computeAuthoritativeRealizedPnl({
+  const preStopOutRealized = computeAuthoritativeRealizedPnl({
     ...session,
     positions: updatedPositions,
     realizedPnL: nextRealizedPnL,
   });
   const effectiveStartingBalance =
     session.frozenConfig?.startingBalance ?? session.startingBalance;
+  const preStopOutBalance = Number(
+    (effectiveStartingBalance + preStopOutRealized).toFixed(2)
+  );
+
+  const stopOutResult = applyMarginStopOutProtection({
+    session,
+    timestampSec,
+    positions: updatedPositions,
+    currentBalance: preStopOutBalance,
+    worstIntrabarUnrealizedPnl,
+    worstFloatingByPosId,
+    worstExitPriceByPosId,
+    nextRealizedPnL,
+    nextTradeEvents,
+    closedTrades,
+    currency,
+  });
+
+  const finalPositions = stopOutResult.positions;
+  nextRealizedPnL = stopOutResult.nextRealizedPnL;
+  worstIntrabarUnrealizedPnl = stopOutResult.worstIntrabarUnrealizedPnl;
+
+  const authoritativeRealizedAfterBar = computeAuthoritativeRealizedPnl({
+    ...session,
+    positions: finalPositions,
+    realizedPnL: nextRealizedPnL,
+  });
   const currentBalanceAfterBar = Number(
     (effectiveStartingBalance + authoritativeRealizedAfterBar).toFixed(2)
   );
@@ -2694,7 +2917,7 @@ export function evaluateSessionAt1mTimestamp(
     ...session,
     replayTimestamp: timestampSec,
     realizedPnL: authoritativeRealizedAfterBar,
-    positions: updatedPositions,
+    positions: finalPositions,
     fills: nextFills,
     tradeEvents: nextTradeEvents,
     challengeState: session.challengeState

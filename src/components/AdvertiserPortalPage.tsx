@@ -10,6 +10,7 @@ import {
   RefreshCw,
   Save,
   Send,
+  Trash2,
   Upload,
 } from 'lucide-react';
 import {
@@ -183,6 +184,28 @@ export const AdvertiserPortalPage: React.FC<AdvertiserPortalPageProps> = ({
       });
     } else {
       setStatusMsg({ type: 'error', text: res.error || 'Could not update ad status.' });
+    }
+    setBusy(false);
+  };
+
+  const handleRemoveAd = async () => {
+    if (!activeBooking) return;
+    setBusy(true);
+    setStatusMsg(null);
+    const res = await updateAdvertiserBooking({
+      id: activeBooking.id,
+      contactEmail: activeBooking.contactEmail,
+      referenceCode: activeBooking.referenceCode,
+      status: 'rejected',
+    });
+    if (res.ok && res.booking) {
+      setBookings((prev) => prev.map((b) => (b.id === activeBooking.id ? res.booking! : b)));
+      setStatusMsg({
+        type: 'success',
+        text: 'Your ad has been removed from live placements.',
+      });
+    } else {
+      setStatusMsg({ type: 'error', text: res.error || 'Could not remove ad.' });
     }
     setBusy(false);
   };
@@ -410,24 +433,37 @@ export const AdvertiserPortalPage: React.FC<AdvertiserPortalPageProps> = ({
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    disabled={busy || activeBooking.status === 'rejected'}
-                    onClick={() => void handleTogglePause()}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-semibold text-white hover:bg-white/10 disabled:opacity-50"
-                  >
-                    {activeBooking.status === 'paused' ? (
-                      <>
-                        <Play className="w-3.5 h-3.5 text-emerald-400" />
-                        Resume Ad
-                      </>
-                    ) : (
-                      <>
-                        <Pause className="w-3.5 h-3.5 text-amber-300" />
-                        Pause Ad
-                      </>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={busy || activeBooking.status === 'rejected'}
+                      onClick={() => void handleTogglePause()}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-semibold text-white hover:bg-white/10 disabled:opacity-50"
+                    >
+                      {activeBooking.status === 'paused' ? (
+                        <>
+                          <Play className="w-3.5 h-3.5 text-emerald-400" />
+                          Resume Ad
+                        </>
+                      ) : (
+                        <>
+                          <Pause className="w-3.5 h-3.5 text-amber-300" />
+                          Pause Ad
+                        </>
+                      )}
+                    </button>
+                    {activeBooking.status !== 'rejected' && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleRemoveAd()}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-rose-400/30 bg-rose-500/10 px-3.5 py-2 text-xs font-semibold text-rose-200 hover:bg-rose-500/20 disabled:opacity-50"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Remove Ad
+                      </button>
                     )}
-                  </button>
+                  </div>
                 </div>
 
                 {/* Renew Schedule */}

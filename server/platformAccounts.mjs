@@ -576,7 +576,18 @@ export function createPlatformHandler({store=createSupabaseAccountStore({fallbac
      return send(200,{ok:true,adsEnabled:false,ads:[],scope});
     }
     const list=typeof store.readAdBookings==='function'?await store.readAdBookings():[];
-    const liveAds=list.filter(b=>b&&b.status==='live').map(b=>({id:b.id,spotId:b.spotId,spotIds:Array.isArray(b.spotIds)&&b.spotIds.length?b.spotIds:[b.spotId],brandName:b.brandName,tagline:b.tagline,destinationUrl:b.destinationUrl||'',accentColor:b.accentColor||'#10b981',logoDataUrl:b.logoDataUrl||'',logoBySpot:b.logoBySpot&&typeof b.logoBySpot==='object'?b.logoBySpot:undefined,goLiveDate:b.goLiveDate,endDate:b.endDate,views:Number(b.views)||0,clicks:Number(b.clicks)||0}));
+    const liveAds=list.filter(b=>{
+     if(!b)return false;
+     const allSpots=Array.isArray(b.spotIds)&&b.spotIds.length?b.spotIds:[b.spotId];
+     const ss=b.spotStatuses&&typeof b.spotStatuses==='object'?b.spotStatuses:null;
+     if(ss)return allSpots.some(id=>(ss[id]||b.status)==='live');
+     return b.status==='live';
+    }).map(b=>{
+     const allSpots=Array.isArray(b.spotIds)&&b.spotIds.length?b.spotIds:[b.spotId];
+     const ss=b.spotStatuses&&typeof b.spotStatuses==='object'?b.spotStatuses:null;
+     const liveSpots=ss?allSpots.filter(id=>(ss[id]||b.status)==='live'):allSpots;
+     return {id:b.id,spotId:liveSpots[0]||b.spotId,spotIds:liveSpots,brandName:b.brandName,tagline:b.tagline,headlinePrefix:typeof b.headlinePrefix==='string'?b.headlinePrefix:undefined,destinationUrl:b.destinationUrl||'',accentColor:b.accentColor||'#10b981',logoDataUrl:b.logoDataUrl||'',logoBySpot:b.logoBySpot&&typeof b.logoBySpot==='object'?b.logoBySpot:undefined,spotStatuses:ss||undefined,goLiveDate:b.goLiveDate,endDate:b.endDate,views:Number(b.views)||0,clicks:Number(b.clicks)||0};
+    });
     return send(200,{ok:true,adsEnabled:true,ads:liveAds,scope});
    }catch{
     return send(200,{ok:true,adsEnabled:true,ads:[],scope});
@@ -1186,6 +1197,7 @@ export function createPlatformHandler({store=createSupabaseAccountStore({fallbac
      endDate,
      brandName:cleanText(raw.brandName,'Your Brand',60),
      tagline:cleanText(raw.tagline,'Supporting South African traders',110),
+     headlinePrefix:typeof raw.headlinePrefix==='string'?cleanText(raw.headlinePrefix,'',140):"Today's session is sponsored by",
      badgeText:'Ad',
      destinationUrl:cleanText(raw.destinationUrl,'',240),
      accentColor:typeof raw.accentColor==='string'&&/^#[0-9a-fA-F]{6}$/.test(raw.accentColor.trim())?raw.accentColor.trim().toLowerCase():'#10b981',
@@ -1211,8 +1223,28 @@ export function createPlatformHandler({store=createSupabaseAccountStore({fallbac
     const list=typeof store.readAdBookings==='function'?await store.readAdBookings():[];
     const existing=list.find(b=>b&&b.id===String(body.id||''));
     if(!existing)return send(404,{error:'Ad booking not found.'});
-    const nextStatus=['pending_verification','approved','live','paused','rejected'].includes(body.status)?body.status:existing.status;
-    const updated={...existing,status:nextStatus,updatedAt:new Date(now()).toISOString()};
+    const validStatuses=['pending_verification','approved','live','paused','rejected'];
+    const validSpots=['chart_loader','in_chart','dashboard_strip','insight_banner','landing_ribbon'];
+    const nextStatus=validStatuses.includes(body.status)?body.status:existing.status;
+    const allSpots=Array.isArray(existing.spotIds)&&existing.spotIds.length?existing.spotIds:[existing.spotId];
+    const targetSpot=validSpots.includes(body.spotId)?body.spotId:null;
+    const prevSpotStatuses=existing.spotStatuses&&typeof existing.spotStatuses==='object'?existing.spotStatuses:{};
+    let nextSpotStatuses={...prevSpotStatuses};
+    let overallStatus=nextStatus;
+    if(targetSpot){
+     for(const s of allSpots){if(!nextSpotStatuses[s])nextSpotStatuses[s]=existing.status;}
+     nextSpotStatuses[targetSpot]=nextStatus;
+     const vals=allSpots.map(s=>nextSpotStatuses[s]||existing.status);
+     if(vals.includes('live'))overallStatus='live';
+     else if(vals.every(v=>v==='approved'))overallStatus='approved';
+     else if(vals.every(v=>v==='rejected'))overallStatus='rejected';
+     else if(vals.every(v=>v==='paused'))overallStatus='paused';
+     else if(vals.includes('approved'))overallStatus='approved';
+     else overallStatus=nextStatus;
+    }else{
+     for(const s of allSpots){nextSpotStatuses[s]=nextStatus;}
+    }
+    const updated={...existing,status:overallStatus,spotStatuses:nextSpotStatuses,updatedAt:new Date(now()).toISOString()};
     const saved=typeof store.saveAdBooking==='function'?await store.saveAdBooking(updated):updated;
     return send(200,{ok:true,booking:saved,scope});
    }
@@ -1243,10 +1275,22 @@ export function createPlatformHandler({store=createSupabaseAccountStore({fallbac
     const existing=list.find(b=>b&&b.id===String(body.id||''));
     if(!existing)return send(404,{error:'Ad booking not found.'});
     const ev=body.event==='click'?'click':'view';
+    const validSpots=['chart_loader','in_chart','dashboard_strip','insight_banner','landing_ribbon'];
+    const targetSpot=validSpots.includes(body.spotId)?body.spotId:null;
+    const prevBySpot=existing.analyticsBySpot&&typeof existing.analyticsBySpot==='object'?existing.analyticsBySpot:{};
+    const nextBySpot={...prevBySpot};
+    if(targetSpot){
+     const cur=nextBySpot[targetSpot]||{views:0,clicks:0};
+     nextBySpot[targetSpot]={
+      views:(Number(cur.views)||0)+(ev==='view'?1:0),
+      clicks:(Number(cur.clicks)||0)+(ev==='click'?1:0),
+     };
+    }
     const updated={
      ...existing,
      views:(Number(existing.views)||0)+(ev==='view'?1:0),
      clicks:(Number(existing.clicks)||0)+(ev==='click'?1:0),
+     analyticsBySpot:nextBySpot,
     };
     const saved=typeof store.saveAdBooking==='function'?await store.saveAdBooking(updated):updated;
     return send(200,{ok:true,id:saved.id,views:saved.views,clicks:saved.clicks,scope});
@@ -1263,11 +1307,14 @@ export function createPlatformHandler({store=createSupabaseAccountStore({fallbac
     const ref=String(body.referenceCode||'').trim().toUpperCase();
     const existing=list.find(b=>b&&b.id===String(body.id||'')&&String(b.contactEmail||'').toLowerCase()===email&&String(b.referenceCode||'').toUpperCase()===ref);
     if(!existing)return send(404,{error:'Booking not found for this email and reference code.'});
-    const nextStatus=body.status==='paused'||body.status==='live'||body.status==='pending_verification'?body.status:existing.status;
+    const nextStatus=body.status==='paused'||body.status==='live'||body.status==='pending_verification'||body.status==='rejected'?body.status:existing.status;
+    const allSpots=Array.isArray(existing.spotIds)&&existing.spotIds.length?existing.spotIds:[existing.spotId];
+    const nextSpotStatuses=body.status?Object.fromEntries(allSpots.map(s=>[s,nextStatus])):existing.spotStatuses;
     const nextLogo=body.logoDataUrl!==undefined?(isSafeLogoUrl(body.logoDataUrl)?body.logoDataUrl:existing.logoDataUrl):existing.logoDataUrl;
     const updated={
      ...existing,
      status:nextStatus,
+     ...(nextSpotStatuses?{spotStatuses:nextSpotStatuses}:{}),
      brandName:body.brandName!==undefined?cleanText(body.brandName,existing.brandName,60):existing.brandName,
      tagline:body.tagline!==undefined?cleanText(body.tagline,existing.tagline,110):existing.tagline,
      destinationUrl:body.destinationUrl!==undefined?cleanText(body.destinationUrl,'',240):existing.destinationUrl,
@@ -1308,10 +1355,22 @@ export function createPlatformHandler({store=createSupabaseAccountStore({fallbac
     const existing=list.find(b=>b&&b.id===String(body.id||''));
     if(!existing)return send(404,{error:'Ad booking not found.'});
     const ev=body.event==='click'?'click':'view';
+    const validSpots=['chart_loader','in_chart','dashboard_strip','insight_banner','landing_ribbon'];
+    const targetSpot=validSpots.includes(body.spotId)?body.spotId:null;
+    const prevBySpot=existing.analyticsBySpot&&typeof existing.analyticsBySpot==='object'?existing.analyticsBySpot:{};
+    const nextBySpot={...prevBySpot};
+    if(targetSpot){
+     const cur=nextBySpot[targetSpot]||{views:0,clicks:0};
+     nextBySpot[targetSpot]={
+      views:(Number(cur.views)||0)+(ev==='view'?1:0),
+      clicks:(Number(cur.clicks)||0)+(ev==='click'?1:0),
+     };
+    }
     const updated={
      ...existing,
      views:(Number(existing.views)||0)+(ev==='view'?1:0),
      clicks:(Number(existing.clicks)||0)+(ev==='click'?1:0),
+     analyticsBySpot:nextBySpot,
     };
     const saved=typeof store.saveAdBooking==='function'?await store.saveAdBooking(updated):updated;
     return send(200,{ok:true,id:saved.id,views:saved.views,clicks:saved.clicks,scope});

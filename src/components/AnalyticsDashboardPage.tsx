@@ -2533,6 +2533,60 @@ export const AnalyticsDashboardPage: React.FC<AnalyticsDashboardPageProps> = ({
               </div>
             </div>
 
+            {/* OPEN / ACTIVE POSITIONS (if any) */}
+            {report.filteredOpenTrades.length > 0 && (
+              <div className={`min-w-0 max-w-full overflow-hidden p-4 rounded-2xl border space-y-3 ${cardBg}`}>
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-xs font-extrabold uppercase tracking-wider">
+                      Open &amp; Pending Positions ({report.filteredOpenTrades.length})
+                    </h3>
+                    <p className="text-[11px] opacity-65">
+                      Active or pending trades currently open in your selected session(s).
+                    </p>
+                  </div>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs font-mono">
+                    <thead>
+                      <tr className="border-b border-gray-500/20 text-[10px] uppercase opacity-60">
+                        <th className="py-2 px-2">Symbol</th>
+                        <th className="py-2 px-2">Side</th>
+                        <th className="py-2 px-2">Status</th>
+                        <th className="py-2 px-2">Entry</th>
+                        <th className="py-2 px-2">Lots</th>
+                        <th className="py-2 px-2">SL / TP</th>
+                        <th className="py-2 px-2">Opened</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-500/15">
+                      {report.filteredOpenTrades.map((tr) => (
+                        <tr key={tr.id}>
+                          <td className="py-2 px-2 font-bold">{tr.symbol || 'XAUUSD'}</td>
+                          <td className={`py-2 px-2 font-bold ${tr.side === 'LONG' ? 'text-emerald-400' : 'text-rose-400'}`}>
+                            {tr.side}
+                          </td>
+                          <td className="py-2 px-2">
+                            <span className="rounded-md bg-cyan-500/15 text-cyan-400 px-2 py-0.5 text-[10px] font-bold">
+                              {tr.status}
+                            </span>
+                          </td>
+                          <td className="py-2 px-2">{Number(tr.entryPrice || 0).toFixed(2)}</td>
+                          <td className="py-2 px-2">{tr.lotSize}</td>
+                          <td className="py-2 px-2 opacity-75">
+                            {tr.stopLoss ? Number(tr.stopLoss).toFixed(2) : '—'} / {tr.takeProfit ? Number(tr.takeProfit).toFixed(2) : '—'}
+                          </td>
+                          <td className="py-2 px-2 opacity-75">
+                            {tr.entryTime ? new Date(tr.entryTime * 1000).toLocaleDateString() : '—'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
             {/* SEARCHABLE TRADE TABLE */}
             <div className={`min-w-0 max-w-full overflow-hidden p-4 rounded-2xl border space-y-3 ${cardBg}`}>
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">

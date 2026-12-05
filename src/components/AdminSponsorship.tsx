@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import {
   AdBookingRecord,
+  AdSpotId,
   fetchAdBookings,
   fetchAdSettings,
   formatZar,
@@ -29,6 +30,7 @@ import {
   updateAdminAdBookingStatus,
 } from '../services/adPlacements';
 import {
+  DEFAULT_SPONSORSHIP_CONFIG,
   getCachedSponsorshipConfig,
   loadSponsorshipConfig,
   normalizeSponsorshipConfig,
@@ -39,6 +41,7 @@ import {
   ChartSponsorCardPreview,
   ChartSponsorLoader,
 } from './ChartSponsorLoader';
+import { SubtleAdSpot } from './SubtleAdSpot';
 import { ThemeMode } from '../types/trading';
 
 export function AdminSponsorship({
@@ -65,6 +68,8 @@ export function AdminSponsorship({
   const [showLoaderPreview, setShowLoaderPreview] = useState(false);
   const [chatDrafts, setChatDrafts] = useState<Record<string, string>>({});
   const [openChatId, setOpenChatId] = useState<string | null>(null);
+  const [expandedBookingId, setExpandedBookingId] = useState<string | null>(null);
+  const [bookingPreviewTheme, setBookingPreviewTheme] = useState<ThemeMode>('dark');
   const [bookingBusyId, setBookingBusyId] = useState<string | null>(null);
 
   const refreshAll = async () => {
@@ -148,19 +153,24 @@ export function AdminSponsorship({
 
   const handleBookingStatusChange = async (
     booking: AdBookingRecord,
-    nextStatus: AdBookingRecord['status']
+    nextStatus: AdBookingRecord['status'],
+    targetSpotId?: AdSpotId
   ) => {
     setBookingBusyId(booking.id);
     setStatusMsg(null);
-    const res = await updateAdminAdBookingStatus(booking.id, nextStatus);
+    const res = await updateAdminAdBookingStatus(booking.id, nextStatus, targetSpotId);
     if (res.ok && res.booking) {
       setAdBookings((prev) =>
         prev.map((b) => (b.id === booking.id ? res.booking! : b))
       );
 
-      // If this booking includes Chart Loading Screen and is set LIVE, sync it to platform_sponsorship!
+      // If Chart Loading Screen is set LIVE, sync it to platform_sponsorship;
+      // if Chart Loading Screen is PAUSED or DECLINED, disable platform_sponsorship if it matches this brand.
       const spots = getBookingSpotIds(res.booking);
-      if (nextStatus === 'live' && spots.includes('chart_loader')) {
+      const includesLoader = targetSpotId
+        ? targetSpotId === 'chart_loader'
+        : spots.includes('chart_loader');
+      if (includesLoader && nextStatus === 'live') {
         const loaderLogo =
           res.booking.logoBySpot?.chart_loader || res.booking.logoDataUrl || '';
         const syncedLoader = normalizeSponsorshipConfig({
@@ -168,7 +178,10 @@ export function AdminSponsorship({
           enabled: adsEnabled,
           sponsorName: res.booking.brandName,
           badgeText: 'Ad',
-          headlinePrefix: "Today's session is supported by",
+          headlinePrefix:
+            typeof res.booking.headlinePrefix === 'string'
+              ? res.booking.headlinePrefix
+              : "Today's session is sponsored by",
           subtext: res.booking.tagline || 'Preparing your chart workspace for',
           accentColor: res.booking.accentColor || '#10b981',
           ...(loaderLogo
@@ -179,14 +192,29 @@ export function AdminSponsorship({
           preview,
         });
         setForm(loaderSave.sponsorship);
+      } else if (
+        includesLoader &&
+        (nextStatus === 'paused' || nextStatus === 'rejected') &&
+        form.enabled &&
+        form.sponsorName.trim().toLowerCase() ===
+          res.booking.brandName.trim().toLowerCase()
+      ) {
+        const disabledLoader = normalizeSponsorshipConfig({
+          ...form,
+          enabled: false,
+        });
+        const loaderSave = await saveAdminSponsorshipConfig(disabledLoader, {
+          preview,
+        });
+        setForm(loaderSave.sponsorship);
       }
 
+      const scopeLabel = targetSpotId
+        ? `${getAdSpotById(targetSpotId).name} for ${booking.brandName}`
+        : `${booking.brandName} (all placements)`;
       setStatusMsg({
         type: 'success',
-        text:
-          nextStatus === 'live' && spots.includes('chart_loader')
-            ? `"${res.booking.brandName}" is now LIVE and synced to the Chart Loading Screen in Supabase.`
-            : `Updated "${res.booking.brandName}" to ${nextStatus.replace('_', ' ')} in Supabase.`,
+        text: `${scopeLabel} marked as ${nextStatus.replace('_', ' ')}.`,
       });
     } else {
       setStatusMsg({
@@ -527,7 +555,7 @@ export function AdminSponsorship({
                       </div>
                     </div>
 
-                    {/* Action Buttons */}
+                    {/* Action Buttons (All Placements) */}
                     <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                       <button
                         type="button"
@@ -536,7 +564,7 @@ export function AdminSponsorship({
                         className="inline-flex items-center gap-1 rounded-lg border border-cyan-200 bg-cyan-50 px-2.5 py-1.5 text-[11px] font-semibold text-cyan-800 hover:bg-cyan-100 disabled:opacity-50"
                       >
                         <CheckCircle2 size={13} />
-                        Approve
+                        Approve All
                       </button>
                       <button
                         type="button"
@@ -545,7 +573,7 @@ export function AdminSponsorship({
                         className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
                       >
                         <Play size={13} />
-                        Set Live
+                        Set All Live
                       </button>
                       <button
                         type="button"
@@ -554,7 +582,7 @@ export function AdminSponsorship({
                         className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
                       >
                         <Pause size={13} />
-                        Pause
+                        Pause All
                       </button>
                       <button
                         type="button"
@@ -563,7 +591,28 @@ export function AdminSponsorship({
                         className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
                       >
                         <XCircle size={13} />
-                        Decline
+                        Decline All
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedBookingId(
+                            expandedBookingId === booking.id ? null : booking.id
+                          )
+                        }
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition ${
+                          expandedBookingId === booking.id
+                            ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                            : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-100'
+                        }`}
+                      >
+                        <Eye size={13} />
+                        Breakdown &amp; Previews ({spots.length})
+                        {expandedBookingId === booking.id ? (
+                          <ChevronUp size={13} />
+                        ) : (
+                          <ChevronDown size={13} />
+                        )}
                       </button>
                       <button
                         type="button"
@@ -575,6 +624,260 @@ export function AdminSponsorship({
                       </button>
                     </div>
                   </div>
+
+                  {/* Full Ad Breakdown: Wording, Analytics & Per-Placement Live Previews */}
+                  {expandedBookingId === booking.id && (
+                    <div className="mt-3 rounded-xl border border-slate-200 bg-white p-4 space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                        <div>
+                          <h4 className="text-xs font-bold text-slate-900">
+                            Ad Wording, Analytics &amp; Placement Previews
+                          </h4>
+                          <p className="text-[11px] text-slate-500">
+                            Inspect the exact wording and live appearance for every placement, and approve or activate individually.
+                          </p>
+                        </div>
+                        <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5">
+                          <button
+                            type="button"
+                            onClick={() => setBookingPreviewTheme('dark')}
+                            className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition ${
+                              bookingPreviewTheme === 'dark'
+                                ? 'bg-slate-900 text-white'
+                                : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                          >
+                            <Moon size={12} />
+                            Dark
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setBookingPreviewTheme('light')}
+                            className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition ${
+                              bookingPreviewTheme === 'light'
+                                ? 'bg-white text-slate-900 shadow-xs'
+                                : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                          >
+                            <Sun size={12} />
+                            Light
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Exact Wording Summary */}
+                      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs">
+                        <div>
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">
+                            Brand Name
+                          </span>
+                          <strong className="text-slate-900">{booking.brandName}</strong>
+                        </div>
+                        <div>
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">
+                            Loader Intro Line
+                          </span>
+                          <span className="text-slate-800">
+                            {typeof booking.headlinePrefix === 'string'
+                              ? booking.headlinePrefix || '(Hidden / Blank)'
+                              : "Today's session is sponsored by"}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">
+                            Short Message / Tagline
+                          </span>
+                          <span className="text-slate-800">{booking.tagline || '—'}</span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">
+                            Destination URL
+                          </span>
+                          <span className="text-slate-800 break-all">
+                            {booking.destinationUrl || 'None'}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">
+                            Accent Color
+                          </span>
+                          <span className="inline-flex items-center gap-1.5 font-mono text-slate-800">
+                            <span
+                              className="inline-block h-3 w-3 rounded border border-slate-300"
+                              style={{ backgroundColor: booking.accentColor || '#10b981' }}
+                            />
+                            {booking.accentColor || '#10b981'}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">
+                            Schedule &amp; Total
+                          </span>
+                          <span className="font-mono text-slate-800">
+                            {booking.goLiveDate} → {booking.endDate} ({formatZar(booking.amountZar)})
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Per-Placement Cards */}
+                      <div className="space-y-3">
+                        {spots.map((spotId) => {
+                          const spotDef = getAdSpotById(spotId);
+                          const spotStatus = booking.spotStatuses?.[spotId] || booking.status;
+                          const spotLogo =
+                            booking.logoBySpot?.[spotId] || booking.logoDataUrl || '';
+                          const spotStats = booking.analyticsBySpot?.[spotId];
+                          const spotViews = spotStats
+                            ? Number(spotStats.views) || 0
+                            : spots.length === 1
+                            ? Number(booking.views) || 0
+                            : 0;
+                          const spotClicks = spotStats
+                            ? Number(spotStats.clicks) || 0
+                            : spots.length === 1
+                            ? Number(booking.clicks) || 0
+                            : 0;
+                          const spotCtr =
+                            spotViews > 0
+                              ? `${((spotClicks / spotViews) * 100).toFixed(1)}%`
+                              : '0.0%';
+
+                          return (
+                            <div
+                              key={spotId}
+                              className="rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 space-y-3"
+                            >
+                              <div className="flex flex-col md:flex-row md:items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <strong className="text-xs font-bold text-slate-900">
+                                    {spotDef.name}
+                                  </strong>
+                                  <span className="text-[10px] font-mono text-slate-500">
+                                    {spotDef.recommendedArtwork.dimensions}
+                                  </span>
+                                  <span
+                                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider border ${
+                                      spotStatus === 'live'
+                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                        : spotStatus === 'approved'
+                                        ? 'bg-cyan-50 text-cyan-700 border-cyan-200'
+                                        : spotStatus === 'rejected'
+                                        ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                        : spotStatus === 'paused'
+                                        ? 'bg-slate-100 text-slate-600 border-slate-200'
+                                        : 'bg-amber-50 text-amber-700 border-amber-200'
+                                    }`}
+                                  >
+                                    {spotStatus.replace('_', ' ')}
+                                  </span>
+                                  <span className="text-[11px] font-mono text-slate-600 ml-1">
+                                    Views: <strong>{spotViews}</strong> · Clicks:{' '}
+                                    <strong>{spotClicks}</strong> · CTR: <strong>{spotCtr}</strong>
+                                  </span>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() =>
+                                      void handleBookingStatusChange(booking, 'approved', spotId)
+                                    }
+                                    className="inline-flex items-center gap-1 rounded-md border border-cyan-200 bg-cyan-50 px-2 py-1 text-[10px] font-semibold text-cyan-800 hover:bg-cyan-100 disabled:opacity-50"
+                                  >
+                                    <CheckCircle2 size={11} />
+                                    Approve
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() =>
+                                      void handleBookingStatusChange(booking, 'live', spotId)
+                                    }
+                                    className="inline-flex items-center gap-1 rounded-md border border-emerald-300 bg-emerald-600 px-2 py-1 text-[10px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                                  >
+                                    <Play size={11} />
+                                    Set Live
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() =>
+                                      void handleBookingStatusChange(booking, 'paused', spotId)
+                                    }
+                                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[10px] font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                                  >
+                                    <Pause size={11} />
+                                    Pause
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() =>
+                                      void handleBookingStatusChange(booking, 'rejected', spotId)
+                                    }
+                                    className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2 py-1 text-[10px] font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                                  >
+                                    <XCircle size={11} />
+                                    Decline
+                                  </button>
+                                </div>
+                              </div>
+
+                              {/* Live Visual Preview */}
+                              <div
+                                className={`rounded-xl border p-3.5 overflow-hidden ${
+                                  bookingPreviewTheme === 'light'
+                                    ? 'border-slate-200 bg-[#f8f9fd]'
+                                    : 'border-slate-800 bg-[#090c10]'
+                                }`}
+                              >
+                                {spotId === 'chart_loader' ? (
+                                  <div className="flex justify-center">
+                                    <ChartSponsorCardPreview
+                                      config={normalizeSponsorshipConfig({
+                                        ...DEFAULT_SPONSORSHIP_CONFIG,
+                                        enabled: true,
+                                        sponsorName: booking.brandName,
+                                        badgeText: 'Ad',
+                                        headlinePrefix:
+                                          typeof booking.headlinePrefix === 'string'
+                                            ? booking.headlinePrefix
+                                            : "Today's session is sponsored by",
+                                        subtext: booking.tagline || 'Practice Forex & XAUUSD bar replay for',
+                                        accentColor: booking.accentColor || '#10b981',
+                                        logoLightUrl: spotLogo,
+                                        logoDarkUrl: spotLogo,
+                                      })}
+                                      symbol="XAUUSD"
+                                      timeframe="15m"
+                                      sessionName="London Session"
+                                      theme={bookingPreviewTheme}
+                                      animateProgress={false}
+                                      usePlatformLogoFallback={!spotLogo}
+                                    />
+                                  </div>
+                                ) : (
+                                  <SubtleAdSpot
+                                    spotId={spotId}
+                                    theme={bookingPreviewTheme}
+                                    isPreview
+                                    previewData={{
+                                      brandName: booking.brandName,
+                                      tagline: booking.tagline,
+                                      accentColor: booking.accentColor || '#10b981',
+                                      logoUrl: spotLogo,
+                                      destinationUrl: booking.destinationUrl,
+                                    }}
+                                  />
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
 
                   {/* Direct Support Chat */}
                   {chatOpen && (

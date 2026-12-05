@@ -2344,11 +2344,17 @@ export function deleteUserSession(userId: string, sessionId: string): TradingSes
   saveUserSessions(userId, filtered);
   void deleteUserSessionFromSupabase(userId, sessionId);
   const store = runtimeStorage();
+  const ownerKey = normalizeUserOwnerKey(userId);
   try {
     const keysToRemove: string[] = [];
     for (let i = 0; i < store.length; i++) {
       const k = store.key(i);
-      if (k && k.includes(sessionId) && !k.endsWith('_deleted_sessions_v1')) {
+      if (
+        k &&
+        k.includes(sessionId) &&
+        (!ownerKey || k.toLowerCase().includes(ownerKey)) &&
+        !k.endsWith('_deleted_sessions_v1')
+      ) {
         keysToRemove.push(k);
       }
     }

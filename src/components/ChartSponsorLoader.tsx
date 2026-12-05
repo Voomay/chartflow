@@ -1,6 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { InstrumentSymbol, ThemeMode, Timeframe } from '../types/trading';
 import { ChartReplayLogo } from './ChartReplayLogo';
+import {
+  fetchLiveAdState,
+  LiveAdItem,
+  subscribeAdSettings,
+  trackAdEvent,
+} from '../services/adPlacements';
 import {
   getCachedSponsorshipConfig,
   loadSponsorshipConfig,
@@ -20,7 +26,7 @@ interface ChartSponsorLoaderProps {
   onAdvertise?: () => void;
 }
 
-const LOADER_DURATION_MS = 1850;
+const LOADER_DURATION_MS = 10000;
 const EXIT_ANIMATION_MS = 260;
 
 export function ChartSponsorCardPreview({
@@ -78,9 +84,9 @@ export function ChartSponsorCardPreview({
         {config.badgeText}
       </span>
 
-      {/* Sponsor Logo Container */}
+      {/* Sponsor Logo Container (adapts smoothly to horizontal, vertical, and square logos) */}
       <div
-        className={`mt-6 flex items-center justify-center rounded-2xl border px-7 py-5 ${
+        className={`mt-5 w-full max-w-[260px] min-h-[84px] max-h-[112px] flex items-center justify-center rounded-2xl border px-5 py-3.5 overflow-hidden ${
           isLight
             ? 'border-slate-200/80 bg-slate-50/70'
             : 'border-white/[0.07] bg-white/[0.03]'
@@ -95,19 +101,31 @@ export function ChartSponsorCardPreview({
           <img
             src={logoSrc}
             alt={`${config.sponsorName} Logo`}
-            className="h-14 sm:h-16 max-w-[220px] w-auto object-contain"
+            className="max-h-20 max-w-full w-auto h-auto object-contain rounded-lg"
             draggable={false}
           />
         )}
       </div>
 
-      {/* Sponsorship Message */}
+      {/* Optional Intro Line (just under the logo) */}
+      {config.headlinePrefix.trim() && (
+        <p
+          className={`mt-3.5 text-xs font-medium tracking-wide leading-snug ${
+            isLight ? 'text-slate-500' : 'text-slate-400'
+          }`}
+        >
+          {config.headlinePrefix}
+        </p>
+      )}
+
+      {/* Sponsor Name */}
       <h2
-        className={`mt-6 text-lg sm:text-xl font-extrabold tracking-tight ${
+        className={`${
+          config.headlinePrefix.trim() ? 'mt-1' : 'mt-4'
+        } text-lg sm:text-xl font-extrabold tracking-tight ${
           isLight ? 'text-slate-900' : 'text-white'
         }`}
       >
-        {config.headlinePrefix}{' '}
         <span style={{ color: accentColor }}>{config.sponsorName}</span>
       </h2>
 
@@ -186,6 +204,9 @@ export function ChartSponsorLoader({
   const [storedConfig, setStoredConfig] = useState<SponsorshipConfig>(() =>
     getCachedSponsorshipConfig()
   );
+  const [liveLoaderAd, setLiveLoaderAd] = useState<LiveAdItem | null>(null);
+  const [adsEnabled, setAdsEnabled] = useState(true);
+  const trackedViewRef = useRef<string | null>(null);
 
   useEffect(() => {
     void loadSponsorshipConfig().then(setStoredConfig);
@@ -193,14 +214,76 @@ export function ChartSponsorLoader({
   }, []);
 
   useEffect(() => {
+    if (configOverride) return;
+    let active = true;
+    const syncLive = (force = false) => {
+      void fetchLiveAdState(force).then(({ adsEnabled: enabled, ads }) => {
+        if (!active) return;
+        setAdsEnabled(enabled);
+        const match =
+          ads.find(
+            (a) =>
+              (Array.isArray(a.spotIds) && a.spotIds.includes('chart_loader')) ||
+              a.spotId === 'chart_loader'
+          ) || null;
+        setLiveLoaderAd(match);
+      });
+    };
+    syncLive(false);
+    const unsubAds = subscribeAdSettings((nextEnabled) => {
+      setAdsEnabled(nextEnabled);
+      if (nextEnabled) syncLive(true);
+    });
+    return () => {
+      active = false;
+      unsubAds();
+    };
+  }, [configOverride]);
+
+  useEffect(() => {
     if (open && !configOverride) {
       void loadSponsorshipConfig().then(setStoredConfig);
+      void fetchLiveAdState(true).then(({ adsEnabled: enabled, ads }) => {
+        setAdsEnabled(enabled);
+        const match =
+          ads.find(
+            (a) =>
+              (Array.isArray(a.spotIds) && a.spotIds.includes('chart_loader')) ||
+              a.spotId === 'chart_loader'
+          ) || null;
+        setLiveLoaderAd(match);
+      });
     }
   }, [open, configOverride]);
 
+  const effectiveLiveAd = !configOverride && adsEnabled ? liveLoaderAd : null;
+  const liveLogo =
+    effectiveLiveAd?.logoBySpot?.chart_loader || effectiveLiveAd?.logoDataUrl || '';
+
   const config = configOverride
     ? normalizeSponsorshipConfig({ ...storedConfig, ...configOverride })
+    : effectiveLiveAd
+    ? normalizeSponsorshipConfig({
+        ...storedConfig,
+        enabled: true,
+        sponsorName: effectiveLiveAd.brandName,
+        subtext: effectiveLiveAd.tagline || storedConfig.subtext,
+        headlinePrefix:
+          typeof effectiveLiveAd.headlinePrefix === 'string'
+            ? effectiveLiveAd.headlinePrefix
+            : storedConfig.headlinePrefix,
+        accentColor: effectiveLiveAd.accentColor || storedConfig.accentColor,
+        logoLightUrl: liveLogo || storedConfig.logoLightUrl,
+        logoDarkUrl: liveLogo || storedConfig.logoDarkUrl,
+      })
     : storedConfig;
+
+  useEffect(() => {
+    if (!open || configOverride || !effectiveLiveAd) return;
+    if (trackedViewRef.current === effectiveLiveAd.id) return;
+    trackedViewRef.current = effectiveLiveAd.id;
+    void trackAdEvent(effectiveLiveAd.id, 'view', 'chart_loader');
+  }, [open, configOverride, effectiveLiveAd]);
 
   useEffect(() => {
     if (!open) {

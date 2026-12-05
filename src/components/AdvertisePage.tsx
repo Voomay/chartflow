@@ -105,6 +105,7 @@ export const AdvertisePage: React.FC<AdvertisePageProps> = ({
 
   const [brandName, setBrandName] = useState('');
   const [tagline, setTagline] = useState('');
+  const [sponsorHeadline, setSponsorHeadline] = useState("Today's session is sponsored by");
   const [destinationUrl, setDestinationUrl] = useState('');
   const [accentColor, setAccentColor] = useState('#10b981');
   const [logoDataUrl, setLogoDataUrl] = useState('');
@@ -269,6 +270,7 @@ export const AdvertisePage: React.FC<AdvertisePageProps> = ({
         goLiveDate,
         brandName: brandName.trim(),
         tagline: tagline.trim() || 'Supporting South African traders',
+        headlinePrefix: sponsorHeadline.trim(),
         badgeText: 'Ad',
         destinationUrl: destinationUrl.trim(),
         accentColor,
@@ -318,7 +320,7 @@ export const AdvertisePage: React.FC<AdvertisePageProps> = ({
     enabled: true,
     sponsorName: brandName.trim() || 'Chart Replay',
     badgeText: 'Ad',
-    headlinePrefix: "Today's session is supported by",
+    headlinePrefix: sponsorHeadline.trim(),
     subtext: tagline.trim() || 'Practice Forex & XAUUSD bar replay for',
     accentColor,
     logoLightUrl: activeLogoForSpot || DEFAULT_SPONSORSHIP_CONFIG.logoLightUrl,
@@ -494,10 +496,10 @@ export const AdvertisePage: React.FC<AdvertisePageProps> = ({
         ) : (
           <form
             onSubmit={handleSubmit}
-            className="grid lg:grid-cols-[1fr_1.15fr] gap-5 items-start"
+            className="grid lg:grid-cols-2 gap-5 items-start"
           >
             {/* LEFT COLUMN: Multi-Step Wizard */}
-            <div className="space-y-4">
+            <div className="space-y-4 min-w-0">
               {/* Stepper Bar */}
               <div
                 className={`grid grid-cols-4 gap-1.5 rounded-2xl border p-1.5 ${
@@ -728,6 +730,61 @@ export const AdvertisePage: React.FC<AdvertisePageProps> = ({
                     }`}
                   />
                 </div>
+
+                {(selectedSpotIds.includes('chart_loader') || spotId === 'chart_loader') && (() => {
+                  const words = sponsorHeadline.trim().split(/\s+/).filter(Boolean);
+                  const wordCount = words.length;
+                  return (
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <label className="block text-xs font-medium opacity-80">
+                          Loading Screen Intro Line (Optional · up to 15 words)
+                        </label>
+                        <div className="flex items-center gap-2 text-[10px]">
+                          <span className="opacity-65 font-mono">{wordCount} / 15 words</span>
+                          {sponsorHeadline.trim() ? (
+                            <button
+                              type="button"
+                              onClick={() => setSponsorHeadline('')}
+                              className="text-cyan-400 hover:underline font-semibold"
+                            >
+                              Clear
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setSponsorHeadline("Today's session is sponsored by")
+                              }
+                              className="text-emerald-400 hover:underline font-semibold"
+                            >
+                              Use default
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <input
+                        type="text"
+                        value={sponsorHeadline}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          const nextWords = raw.trim().split(/\s+/).filter(Boolean);
+                          if (nextWords.length <= 15) {
+                            setSponsorHeadline(raw);
+                          } else {
+                            setSponsorHeadline(nextWords.slice(0, 15).join(' '));
+                          }
+                        }}
+                        placeholder="Leave blank to hide, or write up to 15 words"
+                        className={`w-full rounded-xl border px-3.5 py-2.5 text-xs focus:outline-none focus:border-emerald-400/60 ${
+                          lightEmbedded
+                            ? 'border-slate-300 bg-white text-slate-900'
+                            : 'border-white/10 bg-black/30 text-white placeholder:text-slate-500'
+                        }`}
+                      />
+                    </div>
+                  );
+                })()}
 
                 <div className="space-y-4 pt-1">
                   {selectedSpotIds.length > 1 && (
@@ -1063,8 +1120,43 @@ export const AdvertisePage: React.FC<AdvertisePageProps> = ({
                     <span className="font-mono text-emerald-400">{formatZar(amountZar)}</span>
                   </div>
                   <p className="text-[11px] opacity-70">
-                    Upload your Proof of Payment below. Our administrator will review your artwork
-                    and POP, then approve and lock your dates.
+                    Send an EFT using the banking details below, then upload your Proof of Payment.
+                    Our administrator will review your artwork and POP, then approve and lock your
+                    dates.
+                  </p>
+                </div>
+
+                <div
+                  className={`rounded-2xl border p-3.5 text-xs space-y-2 ${
+                    lightEmbedded
+                      ? 'border-emerald-200 bg-emerald-50/60'
+                      : 'border-emerald-400/25 bg-emerald-500/[0.06]'
+                  }`}
+                >
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
+                    EFT Banking Details
+                  </p>
+                  <div className="grid sm:grid-cols-2 gap-2.5 text-[11px]">
+                    <div>
+                      <span className="opacity-65 block">Bank</span>
+                      <strong className="font-semibold">FNB/RMB</strong>
+                    </div>
+                    <div>
+                      <span className="opacity-65 block">Account Type</span>
+                      <strong className="font-semibold">FNB Easy Account SAVING</strong>
+                    </div>
+                    <div>
+                      <span className="opacity-65 block">Account Number</span>
+                      <strong className="font-mono font-semibold">63037142964</strong>
+                    </div>
+                    <div>
+                      <span className="opacity-65 block">Branch Code</span>
+                      <strong className="font-mono font-semibold">250655</strong>
+                    </div>
+                  </div>
+                  <p className="text-[11px] opacity-75 pt-0.5">
+                    Payment Reference:{' '}
+                    <strong className="font-mono text-emerald-400">{referenceCode}</strong>
                   </p>
                 </div>
 
@@ -1159,7 +1251,7 @@ export const AdvertisePage: React.FC<AdvertisePageProps> = ({
             </div>
 
             {/* RIGHT COLUMN: Sticky Live Preview */}
-            <div className="lg:sticky lg:top-20 space-y-3">
+            <div className="lg:sticky lg:top-20 space-y-3 min-w-0">
               <div
                 className={`rounded-3xl border p-3.5 sm:p-4 space-y-3 ${
                   lightEmbedded
@@ -1235,7 +1327,7 @@ export const AdvertisePage: React.FC<AdvertisePageProps> = ({
 
                 {/* Preview Canvas */}
                 <div
-                  className={`rounded-2xl border p-3 sm:p-3.5 transition-colors ${
+                  className={`rounded-2xl border p-3 sm:p-3.5 transition-colors overflow-hidden ${
                     previewTheme === 'light'
                       ? 'border-slate-200 bg-[#f8f9fd] text-slate-900'
                       : 'border-white/10 bg-[#090c10] text-white'

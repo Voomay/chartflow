@@ -23,7 +23,7 @@ export const DEFAULT_SPONSORSHIP_CONFIG: SponsorshipConfig = {
   enabled: false,
   sponsorName: 'Chart Replay',
   badgeText: 'Ad',
-  headlinePrefix: "Today's session is supported by",
+  headlinePrefix: "Today's session is sponsored by",
   subtext: 'Preparing your chart workspace for',
   footerLeftText: 'Loading candles & analysis tools…',
   footerRightText: 'Click anywhere to skip',
@@ -106,11 +106,14 @@ export function normalizeSponsorshipConfig(
       DEFAULT_SPONSORSHIP_CONFIG.badgeText,
       80
     ),
-    headlinePrefix: sanitizeText(
-      raw.headlinePrefix,
-      DEFAULT_SPONSORSHIP_CONFIG.headlinePrefix,
-      140
-    ),
+    headlinePrefix:
+      typeof raw.headlinePrefix === 'string' && raw.headlinePrefix.trim() === ''
+        ? ''
+        : sanitizeText(
+            raw.headlinePrefix,
+            DEFAULT_SPONSORSHIP_CONFIG.headlinePrefix,
+            140
+          ),
     subtext: sanitizeText(
       raw.subtext,
       DEFAULT_SPONSORSHIP_CONFIG.subtext,

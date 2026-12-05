@@ -66,6 +66,7 @@ export const SubtleAdSpot: React.FC<SubtleAdSpotProps> = ({
   const [adsEnabled, setAdsEnabled] = useState<boolean>(true);
   const [dismissed, setDismissed] = useState(false);
   const trackedViewRef = useRef<string | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (isPreview) return;
@@ -96,10 +97,33 @@ export const SubtleAdSpot: React.FC<SubtleAdSpotProps> = ({
 
   useEffect(() => {
     if (isPreview || !adsEnabled || !liveAd) return;
-    if (trackedViewRef.current === liveAd.id) return;
-    trackedViewRef.current = liveAd.id;
-    void trackAdEvent(liveAd.id, 'view');
-  }, [isPreview, adsEnabled, liveAd]);
+    const viewKey = `${liveAd.id}:${spotId}`;
+    if (trackedViewRef.current === viewKey) return;
+
+    const recordView = () => {
+      if (trackedViewRef.current === viewKey) return;
+      trackedViewRef.current = viewKey;
+      void trackAdEvent(liveAd.id, 'view', spotId);
+    };
+
+    const el = containerRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      recordView();
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting && entry.intersectionRatio >= 0.5)) {
+          recordView();
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.5 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [isPreview, adsEnabled, liveAd, spotId]);
 
   if (!isPreview && !adsEnabled) return null;
 
@@ -118,7 +142,7 @@ export const SubtleAdSpot: React.FC<SubtleAdSpotProps> = ({
 
   const handleLiveClick = () => {
     if (!isPreview && liveAd) {
-      void trackAdEvent(liveAd.id, 'click');
+      void trackAdEvent(liveAd.id, 'click', spotId);
     }
   };
 
@@ -136,6 +160,7 @@ export const SubtleAdSpot: React.FC<SubtleAdSpotProps> = ({
 
     return (
       <div
+        ref={containerRef}
         className={`ad-glint-wrap w-[330px] sm:w-[375px] rounded-2xl border p-3.5 backdrop-blur-md shadow-lg transition ${
           isLight
             ? 'border-slate-200/95 bg-white/95 text-slate-900 shadow-slate-900/10'
@@ -215,11 +240,11 @@ export const SubtleAdSpot: React.FC<SubtleAdSpotProps> = ({
                 <img
                   src={logoUrl}
                   alt={brandName}
-                  className="w-full h-full object-cover"
+                  className="block w-full h-full object-cover"
                   draggable={false}
                 />
               ) : (
-                <ChartReplayMark size={34} />
+                <ChartReplayMark size={54} />
               )}
               {!isPreview && (
                 <button
@@ -254,6 +279,7 @@ export const SubtleAdSpot: React.FC<SubtleAdSpotProps> = ({
   if (spotId === 'insight_banner') {
     return (
       <div
+        ref={containerRef}
         className={`ad-glint-wrap rounded-2xl border px-4 py-3.5 sm:px-5 sm:py-4 transition-colors ${
           isLight
             ? 'border-slate-200/90 bg-white/95 text-slate-800 shadow-xs'
@@ -350,16 +376,17 @@ export const SubtleAdSpot: React.FC<SubtleAdSpotProps> = ({
   // 'dashboard_strip' & 'landing_ribbon'
   return (
     <div
-      className={`ad-glint-wrap rounded-xl border px-3.5 py-2.5 transition-colors ${
+      ref={containerRef}
+      className={`ad-glint-wrap w-full min-w-0 overflow-hidden rounded-2xl border px-4 py-3.5 sm:px-5 sm:py-4 transition-colors ${
         isLight
           ? 'border-slate-200/80 bg-white/85 text-slate-700'
           : 'border-white/[0.07] bg-white/[0.018] text-slate-300'
       }`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3.5 min-w-0 flex-1">
           <div
-            className={`h-7 w-7 rounded-lg border flex items-center justify-center shrink-0 overflow-hidden ${
+            className={`h-11 w-11 rounded-xl border flex items-center justify-center shrink-0 overflow-hidden ${
               isLight
                 ? 'border-slate-200 bg-slate-50'
                 : 'border-white/10 bg-white/[0.04]'
@@ -369,15 +396,15 @@ export const SubtleAdSpot: React.FC<SubtleAdSpotProps> = ({
               <img
                 src={logoUrl}
                 alt={brandName}
-                className="h-5 w-5 object-contain"
+                className="h-9 w-9 object-contain"
                 draggable={false}
               />
             ) : brandName.toLowerCase().includes('chart replay') ? (
-              <ChartReplayMark size={20} />
+              <ChartReplayMark size={28} />
             ) : (
               <span
                 style={{ color: accentColor }}
-                className="text-[10px] font-bold tracking-tight"
+                className="text-xs font-bold tracking-tight"
               >
                 {initials}
               </span>
@@ -390,12 +417,12 @@ export const SubtleAdSpot: React.FC<SubtleAdSpotProps> = ({
               backgroundColor: `${accentColor}12`,
               color: accentColor,
             }}
-            className="inline-flex items-center rounded-md border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider shrink-0"
+            className="inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider shrink-0"
           >
             Ad
           </span>
 
-          <p className="text-[11px] sm:text-xs truncate min-w-0">
+          <p className="text-xs sm:text-sm truncate min-w-0">
             <span className="font-semibold">{brandName}</span>
             <span className={isLight ? 'text-slate-500' : 'text-slate-400'}>
               {' '}
@@ -404,7 +431,7 @@ export const SubtleAdSpot: React.FC<SubtleAdSpotProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2.5 shrink-0">
           {destinationUrl && (isPreview || liveAd) && (
             <a
               href={isPreview ? undefined : destinationUrl}
@@ -412,16 +439,16 @@ export const SubtleAdSpot: React.FC<SubtleAdSpotProps> = ({
               rel={isPreview ? undefined : 'noopener noreferrer'}
               onClick={handleLiveClick}
               style={{ color: accentColor }}
-              className="inline-flex items-center gap-0.5 text-[11px] font-semibold hover:underline"
+              className="inline-flex items-center gap-1 text-xs font-semibold hover:underline"
             >
-              Learn more <ArrowUpRight className="w-3 h-3" />
+              Learn more <ArrowUpRight className="w-3.5 h-3.5" />
             </a>
           )}
           {onAdvertise && (
             <button
               type="button"
               onClick={() => onAdvertise(spotId)}
-              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold transition ${
+              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
                 isLight
                   ? 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
                   : 'text-slate-400 hover:text-white hover:bg-white/[0.06]'
@@ -429,7 +456,7 @@ export const SubtleAdSpot: React.FC<SubtleAdSpotProps> = ({
               title={`Book ${spot.name}`}
             >
               <span>Advertise here</span>
-              <ArrowUpRight className="w-3 h-3 opacity-70" />
+              <ArrowUpRight className="w-3.5 h-3.5 opacity-70" />
             </button>
           )}
         </div>

@@ -129,6 +129,18 @@ export const AD_SPOTS: AdSpotDefinition[] = [
   },
 ];
 
+export type AdBookingStatus =
+  | 'pending_verification'
+  | 'approved'
+  | 'live'
+  | 'paused'
+  | 'rejected';
+
+export interface AdSpotAnalytics {
+  views: number;
+  clicks: number;
+}
+
 export interface AdBookingPayload {
   spotId: AdSpotId;
   spotIds?: AdSpotId[];
@@ -136,6 +148,7 @@ export interface AdBookingPayload {
   goLiveDate: string;
   brandName: string;
   tagline: string;
+  headlinePrefix?: string;
   badgeText: string;
   destinationUrl: string;
   accentColor: string;
@@ -160,7 +173,9 @@ export interface AdBookingMessage {
 export interface AdBookingRecord extends AdBookingPayload {
   id: string;
   endDate: string;
-  status: 'pending_verification' | 'approved' | 'live' | 'paused' | 'rejected';
+  status: AdBookingStatus;
+  spotStatuses?: Partial<Record<AdSpotId, AdBookingStatus>>;
+  analyticsBySpot?: Partial<Record<AdSpotId, AdSpotAnalytics>>;
   createdAt: string;
   updatedAt?: string;
   views?: number;
@@ -174,10 +189,12 @@ export interface LiveAdItem {
   spotIds?: AdSpotId[];
   brandName: string;
   tagline: string;
+  headlinePrefix?: string;
   destinationUrl: string;
   accentColor: string;
   logoDataUrl: string;
   logoBySpot?: Partial<Record<AdSpotId, string>>;
+  spotStatuses?: Partial<Record<AdSpotId, AdBookingStatus>>;
   goLiveDate: string;
   endDate: string;
   views: number;
@@ -429,17 +446,19 @@ export async function submitAdBooking(
 
 export async function updateAdminAdBookingStatus(
   id: string,
-  status: AdBookingRecord['status']
+  status: AdBookingRecord['status'],
+  spotId?: AdSpotId
 ): Promise<{ ok: boolean; booking?: AdBookingRecord; error?: string }> {
   try {
     const res = await fetch('/api/platform?action=ad-booking-admin-update', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
-      body: JSON.stringify({ id, status }),
+      body: JSON.stringify(spotId ? { id, status, spotId } : { id, status }),
     });
     const data = await res.json();
     if (res.ok && data?.ok && data.booking) {
+      liveAdsCache = null;
       const local = readLocalBookings();
       writeLocalBookings(local.map((b) => (b.id === id ? data.booking : b)));
       return { ok: true, booking: data.booking };
@@ -486,7 +505,7 @@ export async function updateAdvertiserBooking(payload: {
   id: string;
   contactEmail: string;
   referenceCode: string;
-  status?: 'paused' | 'live' | 'pending_verification';
+  status?: 'paused' | 'live' | 'pending_verification' | 'rejected';
   brandName?: string;
   tagline?: string;
   destinationUrl?: string;
@@ -638,14 +657,16 @@ export async function saveAdminAdSettings(
 
 export async function trackAdEvent(
   id: string,
-  event: 'view' | 'click'
+  event: 'view' | 'click',
+  spotId?: AdSpotId
 ): Promise<{ ok: boolean; views?: number; clicks?: number }> {
   try {
     const res = await fetch('/api/platform?action=ad-booking-track', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
-      body: JSON.stringify({ id, event }),
+      keepalive: true,
+      body: JSON.stringify(spotId ? { id, event, spotId } : { id, event }),
     });
     if (res.ok) {
       const data = await res.json();

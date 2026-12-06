@@ -874,6 +874,30 @@ export function createSupabaseAccountStore({
       }
       return savedLocal;
     },
+    async deleteAdBooking(id) {
+      if (fallbackStore && typeof fallbackStore.deleteAdBooking === 'function') {
+        await fallbackStore.deleteAdBooking(id);
+      }
+      const allBookings = await this.readAdBookings();
+      const next = allBookings.filter((b) => b && b.id !== id);
+      if (isSupabaseConfigured(env)) {
+        await supabaseRestRequest('custom_rule_profiles?on_conflict=user_email,id', {
+          method: 'POST',
+          prefer: 'resolution=merge-duplicates,return=minimal',
+          body: {
+            id: '__platform_ad_bookings_v1__',
+            user_email: SPONSORSHIP_FALLBACK_EMAIL,
+            name: '__platform_ad_bookings_v1__',
+            description: 'Platform ad bookings, analytics, and support chat',
+            rules_data: next,
+            created_at: new Date().toISOString(),
+          },
+          env,
+          request,
+        });
+      }
+      return true;
+    },
     async readAdSettings() {
       if (isSupabaseConfigured(env)) {
         try {

@@ -321,30 +321,19 @@ export function formatZar(amount: number): string {
   return `R${Math.round(amount).toLocaleString('en-ZA')}`;
 }
 
-function readLocalBookings(): AdBookingRecord[] {
-  try {
-    if (typeof localStorage === 'undefined') return [];
-    const raw = localStorage.getItem(LOCAL_BOOKINGS_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeLocalBookings(records: AdBookingRecord[]): void {
+export function clearLegacyLocalAdBookings(): void {
   try {
     if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(LOCAL_BOOKINGS_KEY, JSON.stringify(records.slice(0, 50)));
+      localStorage.removeItem(LOCAL_BOOKINGS_KEY);
     }
   } catch {
-    // Ignore storage quota errors
+    // ignore
   }
 }
 
+clearLegacyLocalAdBookings();
+
 export async function fetchAdBookings(): Promise<AdBookingRecord[]> {
-  const local = readLocalBookings();
   try {
     const res = await fetch('/api/platform?action=ad-bookings', {
       credentials: 'include',
@@ -352,19 +341,15 @@ export async function fetchAdBookings(): Promise<AdBookingRecord[]> {
     if (res.ok) {
       const data = await res.json();
       if (data?.ok && Array.isArray(data.bookings)) {
-        const merged = new Map<string, AdBookingRecord>();
-        for (const item of [...data.bookings, ...local]) {
-          if (item?.id) merged.set(item.id, item);
-        }
-        return Array.from(merged.values()).sort((a, b) =>
+        return [...data.bookings].sort((a, b) =>
           (b.createdAt || '').localeCompare(a.createdAt || '')
         );
       }
     }
   } catch {
-    // Fallback to local bookings
+    // ignore network errors
   }
-  return local;
+  return [];
 }
 
 export async function submitAdBooking(
@@ -431,14 +416,16 @@ export async function submitAdBooking(
       persistedToServer = true;
     }
   } catch {
-    // Graceful local fallback
+    return {
+      ok: false,
+      booking: cleanRecord,
+      persistedToServer: false,
+      error: 'Network error submitting booking. Please try again.',
+    };
   }
 
-  const existing = readLocalBookings();
-  writeLocalBookings([finalBooking, ...existing.filter((b) => b.id !== finalBooking.id)]);
-
   return {
-    ok: true,
+    ok: persistedToServer,
     booking: finalBooking,
     persistedToServer,
   };
@@ -459,8 +446,6 @@ export async function updateAdminAdBookingStatus(
     const data = await res.json();
     if (res.ok && data?.ok && data.booking) {
       liveAdsCache = null;
-      const local = readLocalBookings();
-      writeLocalBookings(local.map((b) => (b.id === id ? data.booking : b)));
       return { ok: true, booking: data.booking };
     }
     return { ok: false, error: data?.error || 'Could not update ad status.' };
@@ -475,11 +460,6 @@ export async function fetchAdvertiserBookings(
 ): Promise<AdBookingRecord[]> {
   const cleanEmail = email.trim().toLowerCase();
   const cleanRef = referenceCode.trim().toUpperCase();
-  const local = readLocalBookings().filter(
-    (b) =>
-      b.contactEmail?.toLowerCase() === cleanEmail &&
-      b.referenceCode?.toUpperCase() === cleanRef
-  );
   try {
     const res = await fetch(
       `/api/platform?action=ad-bookings&email=${encodeURIComponent(cleanEmail)}&ref=${encodeURIComponent(cleanRef)}`,
@@ -488,17 +468,36 @@ export async function fetchAdvertiserBookings(
     if (res.ok) {
       const data = await res.json();
       if (data?.ok && Array.isArray(data.bookings)) {
-        return data.bookings.length > 0 ? data.bookings : local;
+        return data.bookings;
       }
     }
   } catch {
-    // Fallback to local
+    // ignore network errors
   }
-  return local;
+  return [];
 }
 
-export function getSavedLocalBookings(): AdBookingRecord[] {
-  return readLocalBookings();
+export async function deleteAdvertiserBooking(payload: {
+  id: string;
+  contactEmail: string;
+  referenceCode: string;
+}): Promise<{ ok: boolean; deletedId?: string; error?: string }> {
+  try {
+    const res = await fetch('/api/platform?action=ad-booking-advertiser-delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (res.ok && data?.ok) {
+      liveAdsCache = null;
+      return { ok: true, deletedId: data.deletedId };
+    }
+    return { ok: false, error: data?.error || 'Could not delete your ad.' };
+  } catch {
+    return { ok: false, error: 'Network error deleting your ad.' };
+  }
 }
 
 export async function updateAdvertiserBooking(payload: {
@@ -524,8 +523,7 @@ export async function updateAdvertiserBooking(payload: {
     });
     const data = await res.json();
     if (res.ok && data?.ok && data.booking) {
-      const local = readLocalBookings();
-      writeLocalBookings(local.map((b) => (b.id === payload.id ? data.booking : b)));
+      liveAdsCache = null;
       return { ok: true, booking: data.booking };
     }
     return { ok: false, error: data?.error || 'Could not update your ad.' };
@@ -549,8 +547,7 @@ export async function sendAdBookingMessage(payload: {
     });
     const data = await res.json();
     if (res.ok && data?.ok && data.booking) {
-      const local = readLocalBookings();
-      writeLocalBookings(local.map((b) => (b.id === payload.id ? data.booking : b)));
+      liveAdsCache = null;
       return { ok: true, booking: data.booking };
     }
     return { ok: false, error: data?.error || 'Could not send message.' };
@@ -589,26 +586,9 @@ export async function fetchLiveAdState(
       }
     }
   } catch {
-    // fallback to local live ads
+    // ignore network errors
   }
-  const fallbackAds = readLocalBookings()
-    .filter((b) => b.status === 'live')
-    .map((b) => ({
-      id: b.id,
-      spotId: b.spotId,
-      spotIds: b.spotIds,
-      brandName: b.brandName,
-      tagline: b.tagline,
-      destinationUrl: b.destinationUrl || '',
-      accentColor: b.accentColor || '#10b981',
-      logoDataUrl: b.logoDataUrl || '',
-      logoBySpot: b.logoBySpot,
-      goLiveDate: b.goLiveDate,
-      endDate: b.endDate,
-      views: Number(b.views) || 0,
-      clicks: Number(b.clicks) || 0,
-    }));
-  return { adsEnabled: true, ads: fallbackAds };
+  return { adsEnabled: true, ads: [] };
 }
 
 export async function fetchLiveAds(force = false): Promise<LiveAdItem[]> {

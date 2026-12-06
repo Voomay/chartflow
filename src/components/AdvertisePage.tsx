@@ -432,11 +432,12 @@ export const AdvertisePage: React.FC<AdvertisePageProps> = ({
                   lightEmbedded ? 'text-slate-600' : 'text-slate-300'
                 }`}
               >
-                Your ad creative and requested go-live date have been saved. We will notify you at{' '}
+                Your ad creative and requested go-live date have been saved to our database. We have
+                emailed your Advertiser Dashboard login details (email and reference code) to{' '}
                 <strong className={lightEmbedded ? 'text-slate-900' : 'text-white'}>
                   {confirmedBooking.contactEmail}
                 </strong>{' '}
-                with payment instructions and confirm when your ad will go live.
+                so you can view, modify, pause, delete, or chat about your ads anytime.
               </p>
             </div>
 
@@ -448,8 +449,12 @@ export const AdvertisePage: React.FC<AdvertisePageProps> = ({
               }`}
             >
               <div>
-                <span className="opacity-60 block">Reference</span>
-                <strong className="font-mono text-sm">{confirmedBooking.referenceCode}</strong>
+                <span className="opacity-60 block">Login Email</span>
+                <strong className="font-mono text-sm break-all">{confirmedBooking.contactEmail}</strong>
+              </div>
+              <div>
+                <span className="opacity-60 block">Access / Reference Code</span>
+                <strong className="font-mono text-sm text-emerald-400">{confirmedBooking.referenceCode}</strong>
               </div>
               <div>
                 <span className="opacity-60 block">Placement</span>

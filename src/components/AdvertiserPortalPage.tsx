@@ -17,10 +17,10 @@ import {
   AdBookingRecord,
   AdDurationDays,
   computeEndDate,
+  deleteAdvertiserBooking,
   fetchAdvertiserBookings,
   formatZar,
   getAdSpotById,
-  getSavedLocalBookings,
   sendAdBookingMessage,
   updateAdvertiserBooking,
 } from '../services/adPlacements';
@@ -48,7 +48,6 @@ export const AdvertiserPortalPage: React.FC<AdvertiserPortalPageProps> = ({
   const [refInput, setRefInput] = useState('');
   const [bookings, setBookings] = useState<AdBookingRecord[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [savedLocal, setSavedLocal] = useState<AdBookingRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{
@@ -69,18 +68,10 @@ export const AdvertiserPortalPage: React.FC<AdvertiserPortalPageProps> = ({
     applyPageSeo({
       title: 'Advertiser Dashboard – Manage Your Ad | Chart Replay',
       description:
-        'Manage your Chart Replay ad campaign: pause or resume, renew your schedule, update artwork, and chat directly with our admin team.',
+        'Manage your Chart Replay ad campaign: pause or resume, renew your schedule, update artwork, and chat directly with Chart Replay.',
       path: '/advertiser',
       type: 'website',
     });
-    const local = getSavedLocalBookings();
-    setSavedLocal(local);
-    if (local.length > 0) {
-      setBookings(local);
-      setSelectedId(local[0].id);
-      setEmailInput(local[0].contactEmail || '');
-      setRefInput(local[0].referenceCode || '');
-    }
   }, []);
 
   const activeBooking = bookings.find((b) => b.id === selectedId) || bookings[0] || null;
@@ -192,20 +183,21 @@ export const AdvertiserPortalPage: React.FC<AdvertiserPortalPageProps> = ({
     if (!activeBooking) return;
     setBusy(true);
     setStatusMsg(null);
-    const res = await updateAdvertiserBooking({
+    const res = await deleteAdvertiserBooking({
       id: activeBooking.id,
       contactEmail: activeBooking.contactEmail,
       referenceCode: activeBooking.referenceCode,
-      status: 'rejected',
     });
-    if (res.ok && res.booking) {
-      setBookings((prev) => prev.map((b) => (b.id === activeBooking.id ? res.booking! : b)));
+    if (res.ok) {
+      const remaining = bookings.filter((b) => b.id !== activeBooking.id);
+      setBookings(remaining);
+      setSelectedId(remaining[0]?.id || null);
       setStatusMsg({
         type: 'success',
-        text: 'Your ad has been removed from live placements.',
+        text: 'Your ad has been permanently deleted.',
       });
     } else {
-      setStatusMsg({ type: 'error', text: res.error || 'Could not remove ad.' });
+      setStatusMsg({ type: 'error', text: res.error || 'Could not delete ad.' });
     }
     setBusy(false);
   };
@@ -326,15 +318,14 @@ export const AdvertiserPortalPage: React.FC<AdvertiserPortalPageProps> = ({
           </button>
         </form>
 
-        {savedLocal.length > 1 && (
+        {bookings.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-slate-400">Your browser reservations:</span>
-            {savedLocal.map((b) => (
+            <span className="text-slate-400">Your ads ({bookings.length}):</span>
+            {bookings.map((b) => (
               <button
                 key={b.id}
                 type="button"
                 onClick={() => {
-                  setBookings(savedLocal);
                   setSelectedId(b.id);
                   setEmailInput(b.contactEmail);
                   setRefInput(b.referenceCode);
@@ -345,7 +336,7 @@ export const AdvertiserPortalPage: React.FC<AdvertiserPortalPageProps> = ({
                     : 'border-white/10 bg-white/[0.03] text-slate-300 hover:bg-white/10'
                 }`}
               >
-                {b.brandName} ({b.referenceCode})
+                {b.brandName} ({b.referenceCode}) · {b.status.replace('_', ' ')}
               </button>
             ))}
           </div>
@@ -460,7 +451,7 @@ export const AdvertiserPortalPage: React.FC<AdvertiserPortalPageProps> = ({
                         className="inline-flex items-center gap-1.5 rounded-xl border border-rose-400/30 bg-rose-500/10 px-3.5 py-2 text-xs font-semibold text-rose-200 hover:bg-rose-500/20 disabled:opacity-50"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
-                        Remove Ad
+                        Delete Ad
                       </button>
                     )}
                   </div>
@@ -592,7 +583,7 @@ export const AdvertiserPortalPage: React.FC<AdvertiserPortalPageProps> = ({
                     >
                       <div className="flex items-center justify-between gap-3 text-[10px] opacity-65 mb-0.5">
                         <span className="font-semibold uppercase">
-                          {m.sender === 'admin' ? 'Chart Replay Admin' : activeBooking.brandName}
+                          {m.sender === 'admin' ? 'Chart Replay' : activeBooking.brandName}
                         </span>
                         <span>
                           {new Date(m.createdAt).toLocaleTimeString([], {

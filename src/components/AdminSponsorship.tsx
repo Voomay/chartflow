@@ -899,7 +899,7 @@ export function AdminSponsorship({
                             >
                               <div className="flex items-center justify-between gap-3 text-[10px] opacity-65 mb-0.5">
                                 <span className="font-semibold uppercase">
-                                  {m.sender === 'admin' ? 'Admin' : booking.brandName}
+                                  {m.sender === 'admin' ? 'Chart Replay' : booking.brandName}
                                 </span>
                                 <span>
                                   {new Date(m.createdAt).toLocaleTimeString([], {

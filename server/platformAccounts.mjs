@@ -1,6 +1,6 @@
 import {readAdminWaitlist} from './waitlistStore.mjs';
 import {createSupabaseAccountStore,hasSqlInjectionPattern,isSafeEmailFormat,isSafeIdentifier} from './supabaseStore.mjs';
-import {sendWelcomeEmail,sendPasswordResetEmail,sendFirstTradeFeedbackEmail,sendContactInquiryEmail,sendFeedbackNotificationEmail,DEFAULT_NEWSLETTER_TEMPLATES,buildPersonalizedNewsletterEmail,sendPersonalizedNewsletterEmail,stripLegacyDayPrefix,fetchResendEmailStatus,fetchResendSuppressions,removeResendSuppression,normalizeResendDeliveryStatus,formatResendBounceMessage,CONTACT_INQUIRY_RECIPIENT,formatContactCategoryLabel,resolvePublicAppUrl,isResendConfigured} from './resendMail.mjs';
+import {sendWelcomeEmail,sendPasswordResetEmail,sendFirstTradeFeedbackEmail,sendContactInquiryEmail,sendFeedbackNotificationEmail,sendAdBookingConfirmationEmail,DEFAULT_NEWSLETTER_TEMPLATES,buildPersonalizedNewsletterEmail,sendPersonalizedNewsletterEmail,stripLegacyDayPrefix,fetchResendEmailStatus,fetchResendSuppressions,removeResendSuppression,normalizeResendDeliveryStatus,formatResendBounceMessage,CONTACT_INQUIRY_RECIPIENT,formatContactCategoryLabel,resolvePublicAppUrl,isResendConfigured} from './resendMail.mjs';
 import {readFile,writeFile,mkdir,rename} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import path from 'node:path';
@@ -139,9 +139,10 @@ export function createFileAccountStore(directory){
  const recordNewsletterLog=async(entry)=>{const list=await readNewsletterLogs();const next=[entry,...list.filter(item=>item&&item.id!==entry.id)].slice(0,500);await mkdir(directory,{recursive:true,mode:0o700});const temporary=path.join(directory,`newsletter-logs-${randomUUID()}.tmp`);await writeFile(temporary,JSON.stringify(next,null,2),{mode:0o600});await rename(temporary,path.join(directory,'newsletter-logs.json'));return entry;};
  const readAdBookings=async()=>{try{const data=JSON.parse(await readFile(path.join(directory,'ad-bookings.json'),'utf8'));return Array.isArray(data)?data:[];}catch(error){if(error.code==='ENOENT')return [];throw error;}};
  const saveAdBooking=async(entry)=>{const list=await readAdBookings();const next=[entry,...list.filter(item=>item&&item.id!==entry.id)].slice(0,250);await mkdir(directory,{recursive:true,mode:0o700});const temporary=path.join(directory,`ad-bookings-${randomUUID()}.tmp`);await writeFile(temporary,JSON.stringify(next,null,2),{mode:0o600});await rename(temporary,path.join(directory,'ad-bookings.json'));return entry;};
+ const deleteAdBooking=async(id)=>{const list=await readAdBookings();const next=list.filter(item=>item&&item.id!==id);await mkdir(directory,{recursive:true,mode:0o700});const temporary=path.join(directory,`ad-bookings-${randomUUID()}.tmp`);await writeFile(temporary,JSON.stringify(next,null,2),{mode:0o600});await rename(temporary,path.join(directory,'ad-bookings.json'));return true;};
  const readAdSettings=async()=>{try{const data=JSON.parse(await readFile(path.join(directory,'ad-settings.json'),'utf8'));return {adsEnabled:data?.adsEnabled!==false,updatedAt:data?.updatedAt};}catch(error){if(error.code==='ENOENT')return {adsEnabled:true};throw error;}};
  const saveAdSettings=async(settings)=>{const clean={adsEnabled:settings?.adsEnabled!==false,updatedAt:settings?.updatedAt||new Date().toISOString()};await mkdir(directory,{recursive:true,mode:0o700});const temporary=path.join(directory,`ad-settings-${randomUUID()}.tmp`);await writeFile(temporary,JSON.stringify(clean,null,2),{mode:0o600});await rename(temporary,path.join(directory,'ad-settings.json'));return clean;};
- return {read,change,readSponsorship,saveSponsorship,readFeedback,saveFeedback,readFeedbackEmails,recordFeedbackEmail,readContactInquiries,saveContactInquiry,readNewsletters,saveNewsletters,readNewsletterLogs,recordNewsletterLog,readAdBookings,saveAdBooking,readAdSettings,saveAdSettings,config:async()=>JSON.parse(await readFile(path.join(directory,'admin.json'),'utf8'))};
+ return {read,change,readSponsorship,saveSponsorship,readFeedback,saveFeedback,readFeedbackEmails,recordFeedbackEmail,readContactInquiries,saveContactInquiry,readNewsletters,saveNewsletters,readNewsletterLogs,recordNewsletterLog,readAdBookings,saveAdBooking,deleteAdBooking,readAdSettings,saveAdSettings,config:async()=>JSON.parse(await readFile(path.join(directory,'admin.json'),'utf8'))};
 }
 export function createAdminSession(config,now=Date.now()){
  return sealToken({role:'admin',email:config.email,expires:now+8*3600*1000,nonce:randomBytes(12).toString('hex')},config.sessionSecret);
@@ -612,7 +613,8 @@ export function createPlatformHandler({store=createSupabaseAccountStore({fallbac
     const qEmail=String(url.searchParams.get('email')||'').trim().toLowerCase();
     const qRef=String(url.searchParams.get('ref')||'').trim().toUpperCase();
     if(qEmail&&qRef){
-     const matched=list.filter(b=>String(b.contactEmail||'').toLowerCase()===qEmail&&String(b.referenceCode||'').toUpperCase()===qRef);
+     const hasMatch=list.some(b=>String(b.contactEmail||'').toLowerCase()===qEmail&&String(b.referenceCode||'').toUpperCase()===qRef);
+     const matched=hasMatch?list.filter(b=>String(b.contactEmail||'').toLowerCase()===qEmail):[];
      return send(200,{ok:true,bookings:matched,scope});
     }
     const publicSlots=list.map(b=>({id:b.id,spotId:b.spotId,spotIds:Array.isArray(b.spotIds)&&b.spotIds.length?b.spotIds:[b.spotId],goLiveDate:b.goLiveDate,endDate:b.endDate,durationDays:b.durationDays,status:b.status,createdAt:b.createdAt}));
@@ -1216,6 +1218,18 @@ export function createPlatformHandler({store=createSupabaseAccountStore({fallbac
      createdAt:new Date(now()).toISOString(),
     };
     const saved=typeof store.saveAdBooking==='function'?await store.saveAdBooking(entry):entry;
+    void sendAdBookingConfirmationEmail({
+     brandName:saved.brandName,
+     contactName:saved.contactName,
+     contactEmail:saved.contactEmail,
+     referenceCode:saved.referenceCode,
+     placementsLabel:spotIds.join(', '),
+     goLiveDate:saved.goLiveDate,
+     endDate:saved.endDate,
+     durationDays:saved.durationDays,
+     amountZar:saved.amountZar,
+     origin:req.headers.origin||req.headers.host,
+    }).catch(()=>{});
     return send(201,{ok:true,booking:saved,scope});
    }
    if(action==='ad-booking-admin-update'){

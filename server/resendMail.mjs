@@ -865,6 +865,97 @@ export async function sendContactInquiryEmail(
   return { ...result, recipientEmail: recipient };
 }
 
+export async function sendAdBookingConfirmationEmail(
+  {
+    brandName,
+    contactName,
+    contactEmail,
+    referenceCode,
+    placementsLabel,
+    goLiveDate,
+    endDate,
+    durationDays,
+    amountZar,
+    origin,
+  },
+  { env = process.env, request = fetch } = {}
+) {
+  const cleanEmail = String(contactEmail || '').trim().toLowerCase();
+  if (!cleanEmail || !isResendConfigured(env)) {
+    return { ok: false, skipped: true };
+  }
+  const appUrl = resolvePublicAppUrl(origin, env);
+  const portalUrl = `${appUrl}/advertiser`;
+  const formattedAmount = `R${Number(amountZar || 0).toLocaleString('en-ZA')}`;
+  const safeBrand = escapeHtml(brandName || 'Your Brand');
+  const safeContact = escapeHtml(contactName || brandName || 'Partner');
+  const safeRef = escapeHtml(referenceCode || '');
+  const safePlacements = escapeHtml(placementsLabel || 'Selected Placements');
+  const safeDates = `${escapeHtml(goLiveDate || '')} → ${escapeHtml(endDate || '')} (${Number(durationDays) || 4} days)`;
+
+  const subject = `Your Chart Replay Ad Login Details · Ref ${referenceCode}`;
+  const html = `<!doctype html>
+<html>
+  <body style="margin:0;padding:24px;background:#070a0f;color:#e2e8f0;font-family:Inter,system-ui,-apple-system,sans-serif;">
+    <div style="max-width:560px;margin:0 auto;background:#0b1018;border:1px solid rgba(255,255,255,0.1);border-radius:16px;padding:28px;">
+      <p style="margin:0 0 8px;font-size:11px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#34d399;">Chart Replay · Partner Advertising</p>
+      <h1 style="margin:0 0 12px;font-size:20px;color:#ffffff;">Reservation Received for ${safeBrand}</h1>
+      <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#cbd5e1;">
+        Hi ${safeContact}, thank you for reserving advertising on Chart Replay. Use the login details below to view, modify, pause, or delete your ads and chat directly with Chart Replay.
+      </p>
+      <div style="background:#06080d;border:1px solid rgba(52,211,153,0.3);border-radius:12px;padding:16px;margin-bottom:16px;">
+        <p style="margin:0 0 6px;font-size:11px;text-transform:uppercase;letter-spacing:0.1em;color:#34d399;font-weight:700;">Advertiser Dashboard Login</p>
+        <p style="margin:4px 0;font-size:13px;color:#e2e8f0;"><strong>Email:</strong> ${escapeHtml(cleanEmail)}</p>
+        <p style="margin:4px 0;font-size:13px;color:#e2e8f0;"><strong>Access / Reference Code:</strong> <span style="font-family:monospace;color:#34d399;font-weight:700;">${safeRef}</span></p>
+        <p style="margin:12px 0 0;"><a href="${portalUrl}" style="display:inline-block;background:#10b981;color:#020617;text-decoration:none;font-weight:700;font-size:13px;padding:10px 18px;border-radius:10px;">Open Advertiser Dashboard →</a></p>
+      </div>
+      <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:14px;margin-bottom:16px;font-size:12px;color:#cbd5e1;">
+        <p style="margin:4px 0;"><strong>Placements:</strong> ${safePlacements}</p>
+        <p style="margin:4px 0;"><strong>Schedule:</strong> ${safeDates}</p>
+        <p style="margin:4px 0;"><strong>Total:</strong> ${formattedAmount}</p>
+      </div>
+      <div style="background:rgba(16,185,129,0.06);border:1px solid rgba(16,185,129,0.22);border-radius:12px;padding:14px;font-size:12px;color:#cbd5e1;">
+        <p style="margin:0 0 6px;font-size:11px;font-weight:700;text-transform:uppercase;color:#34d399;">EFT Banking Details</p>
+        <p style="margin:2px 0;"><strong>Bank:</strong> FNB/RMB</p>
+        <p style="margin:2px 0;"><strong>Account Type:</strong> FNB Easy Account SAVING</p>
+        <p style="margin:2px 0;"><strong>Account Number:</strong> 63037142964</p>
+        <p style="margin:2px 0;"><strong>Branch Code:</strong> 250655</p>
+        <p style="margin:2px 0;"><strong>Reference:</strong> ${safeRef}</p>
+      </div>
+    </div>
+  </body>
+</html>`;
+
+  const text = [
+    `Reservation Received for ${brandName || 'Your Brand'}`,
+    '',
+    `Advertiser Dashboard Login (${portalUrl}):`,
+    `Email: ${cleanEmail}`,
+    `Access / Reference Code: ${referenceCode}`,
+    '',
+    `Placements: ${placementsLabel || ''}`,
+    `Schedule: ${goLiveDate} -> ${endDate} (${durationDays} days)`,
+    `Total: ${formattedAmount}`,
+    '',
+    'EFT Banking Details:',
+    'Bank: FNB/RMB',
+    'Account Type: FNB Easy Account SAVING',
+    'Account Number: 63037142964',
+    'Branch Code: 250655',
+    `Reference: ${referenceCode}`,
+  ].join('\n');
+
+  return sendResendEmail(
+    {
+      to: cleanEmail,
+      subject,
+      html,
+      text,
+    },
+    { env, request }
+  );
+}
+
 export function buildFeedbackNotificationEmail({
   name,
   email,
